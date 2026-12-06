@@ -1,0 +1,157 @@
+<article class="ch" id="ch39" data-part="Часть IX · Низкий уровень и инструменты" data-title="FFI: вызов C из Rust и наоборот">
+<div class="ch-meta"><span class="num">39</span><span>Часть IX · Низкий уровень и инструменты</span></div>
+<h2>FFI: вызов C из Rust и наоборот</h2>
+
+<p>FFI (Foreign Function Interface) позволяет Rust вызывать C-код и быть вызванным из C. Это мост к огромной экосистеме: системные библиотеки, драйверы, legacy-код, нативные SDK. Для embedded и системного программирования — незаменимо. FFI по определению unsafe: компилятор не может проверить чужой код.</p>
+
+<h3>Вызов C из Rust</h3>
+
+<pre><code>unsafe extern "C" {
+    fn abs(input: i32) -> i32;
+}
+
+fn main() {
+    unsafe {
+        println!("abs(-5) = {}", abs(-5)); // 5
+    }
+}</code></pre>
+
+<p><code>unsafe extern "C"</code> объявляет функцию с C-соглашением о вызовах. Тело не нужно — его даст компоновщик из libc. Вызов — unsafe, потому что C-функция может сделать что угодно.</p>
+
+<div class="note"><b>Новшество edition 2024.</b> Блоки <code>extern</code> теперь пишутся как <code>unsafe extern "C"</code>, а атрибуты <code>no_mangle</code>, <code>export_name</code>, <code>link_section</code> — как <code>#[unsafe(no_mangle)]</code>. В edition 2021 и раньше использовались обычные <code>extern "C"</code> и <code>#[no_mangle]</code>. Смысл тот же, но теперь небезопасность явно помечена в синтаксисе.</div>
+
+<h3>Крейт libc</h3>
+
+<p>Вместо ручных объявлений используют крейт <code>libc</code> с готовыми объявлениями:</p>
+
+<div class="filename">Cargo.toml</div>
+<pre><code>[dependencies]
+libc = "0.2"</code></pre>
+
+<pre><code>fn main() {
+    unsafe {
+        let p = libc::malloc(16);
+        assert!(!p.is_null());
+        libc::free(p);
+        println!("getpid = {}", libc::getpid());
+    }
+}</code></pre>
+
+<h3>Строки: CString и CStr</h3>
+
+<p>C-строки завершаются нулём и не обязаны быть UTF-8. Rust-строки — UTF-8 без нуля. Для передачи нужен <code>CString</code> (владеющий, с нулём) и <code>CStr</code> (срез):</p>
+
+<pre><code>use std::ffi::{CString, CStr};
+
+unsafe extern "C" {
+    fn strlen(s: *const std::ffi::c_char) -> usize;
+}
+
+fn main() {
+    let c = CString::new("привет").unwrap();   // добавляет \0
+    unsafe {
+        let len = strlen(c.as_ptr());
+        println!("байт: {len}");               // 12 (UTF-8)
+    }
+    // CStr — из сырого указателя обратно:
+    unsafe {
+        let back = CStr::from_ptr(c.as_ptr());
+        println!("{}", back.to_str().unwrap());
+    }
+}</code></pre>
+
+<div class="warn"><b>CString::new падает на внутреннем нуле.</b> Если в строке есть <code>\0</code> в середине, C-функция увидит обрезанную строку. <code>CString::new</code> вернёт Err — проверяйте. Для данных с нулями используйте <code>CString::from_vec_unchecked</code> осознанно.</div>
+
+<h3>Типы FFI</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>C</th><th>Rust</th></tr>
+<tr><td><code>int</code></td><td><code>c_int</code> (i32)</td></tr>
+<tr><td><code>char</code></td><td><code>c_char</code> (i8/u8)</td></tr>
+<tr><td><code>void*</code></td><td><code>*mut c_void</code></td></tr>
+<tr><td><code>size_t</code></td><td><code>usize</code></td></tr>
+<tr><td><code>const char*</code></td><td><code>*const c_char</code></td></tr>
+</table>
+</div>
+
+<p>Используйте типы из <code>std::ffi</code>, а не голые i32/i8: на разных платформах C-типы могут отличаться.</p>
+
+<h3>Структуры: repr(C)</h3>
+
+<pre><code>#[repr(C)]
+struct Point { x: f64, y: f64 }
+
+unsafe extern "C" {
+    fn distance(p: *const Point) -> f64;
+}</code></pre>
+
+<p>По умолчанию Rust раскладывает поля произвольно (для оптимизации). <code>#[repr(C)]</code> гарантирует C-совместимую раскладку — обязательно для структур, передаваемых через FFI.</p>
+
+<h3>Вызов Rust из C</h3>
+
+<pre><code>#[unsafe(no_mangle)]
+pub extern "C" fn rust_add(a: i32, b: i32) -> i32 {
+    a + b
+}</code></pre>
+
+<p><code>#[unsafe(no_mangle)]</code> запрещает компилятору менять имя символа, <code>extern "C"</code> задаёт соглашение. Такую функцию можно вызвать из C, объявив её прототип. Заголовки генерирует <code>cbindgen</code>.</p>
+
+<h3>bindgen и cbindgen</h3>
+
+<ul>
+<li><b>bindgen</b> — генерирует Rust-объявления из C-заголовков. Для обёрток над большими C-библиотеками.</li>
+<li><b>cbindgen</b> — генерирует C-заголовки из Rust-кода. Чтобы отдавать Rust-библиотеку C-потребителям.</li>
+</ul>
+
+<h3>Сборка C-кода: cc и build.rs</h3>
+
+<div class="filename">build.rs</div>
+<pre><code>fn main() {
+    cc::Build::new()
+        .file("src/helper.c")
+        .compile("helper");
+}</code></pre>
+
+<p>Крейт <code>cc</code> собирает C-файлы и линкует их с Rust. Удобно для небольших нативных помощников.</p>
+
+<h3>Безопасная обёртка</h3>
+
+<p>Идиоматичный FFI — спрятать unsafe за безопасным API:</p>
+
+<pre><code>unsafe extern "C" { fn abs(x: i32) -> i32; }
+
+pub fn safe_abs(x: i32) -> i32 {
+    // abs корректен для всех i32, кроме i32::MIN (UB в C)
+    if x == i32::MIN { i32::MAX } else { unsafe { abs(x) } }
+}
+
+fn main() {
+    println!("{}", safe_abs(-5)); // 5
+}</code></pre>
+
+<p>Обёртка проверяет граничный случай и предоставляет безопасную функцию. Вызывающий не видит unsafe.</p>
+
+<div class="tip"><b>FFI — граница доверия.</b> Всё, что приходит из C, проверяйте: нулевые указатели, длины, кодировку. Всё, что отдаёте, должно жить достаточно долго (не отдавайте указатель на локальное). Документируйте, кто освобождает память.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>unsafe extern "C"</dt><dd>C-соглашение о вызовах (edition 2024).</dd>
+<dt>#[unsafe(no_mangle)]</dt><dd>Сохранить имя символа для линковки.</dd>
+<dt>CString / CStr</dt><dd>Владеющая C-строка / срез C-строки.</dd>
+<dt>#[repr(C)]</dt><dd>C-совместимая раскладка структуры.</dd>
+<dt>bindgen / cbindgen</dt><dd>Генерация Rust-из-C / C-из-Rust.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Вызовите C-функцию <code>abs</code> через extern "C" и через libc.</li>
+<li>Передайте строку в <code>strlen</code> через CString.</li>
+<li>Объявите <code>#[repr(C)]</code> структуру и объясните, зачем repr.</li>
+<li>Напишите <code>#[unsafe(no_mangle)] extern "C"</code> функцию и сгенерируйте заголовок cbindgen.</li>
+<li>Сделайте безопасную обёртку над unsafe FFI-вызовом.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

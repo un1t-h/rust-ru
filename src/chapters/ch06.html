@@ -1,0 +1,135 @@
+<article class="ch" id="ch06" data-part="Часть II · Управление потоком" data-title="Условия: if, else, if let, let else">
+<div class="ch-meta"><span class="num">06</span><span>Часть II · Управление потоком</span></div>
+<h2>Условия: if, else, if let, let else</h2>
+
+<p>Ветвление в Rust начинается с обычного <code>if</code>, но язык даёт ещё два инструмента, которых нет в C: <code>if let</code> для краткого сопоставления с образцом и <code>let else</code> для «достань значение или выйди». Они особенно удобны с <code>Option</code> и <code>Result</code>, которые появятся в главах 17–18.</p>
+
+<h3>if / else if / else</h3>
+
+<pre><code>fn main() {
+    let n = 7;
+    if n % 2 == 0 {
+        println!("чётное");
+    } else if n > 5 {
+        println!("нечётное и больше пяти");
+    } else {
+        println!("нечётное и маленькое");
+    }
+}</code></pre>
+
+<ul>
+<li>Условие — строго <code>bool</code>. Число или указатель вместо условия, как в C, не скомпилируется.</li>
+<li>Скобки вокруг условия не нужны (и clippy попросит их убрать). Фигурные скобки тела обязательны, даже для одного оператора.</li>
+<li>Веток <code>else if</code> может быть сколько угодно.</li>
+</ul>
+
+<div class="warn"><b>Присваивание в условии запрещено.</b> <code>if x = 5</code> — ошибка компиляции (в C это классический баг <code>if (x = 5)</code> вместо <code>==</code>). Rust просто не даст вам его написать.</div>
+
+<h3>if как выражение</h3>
+
+<p>Как vimos в главе 5, <code>if</code> возвращает значение, и обе ветки должны иметь один тип:</p>
+
+<pre><code>fn main() {
+    let age = 20;
+    let kind = if age < 18 {
+        "несовершеннолетний"
+    } else if age < 65 {
+        "взрослый"
+    } else {
+        "пенсионер"
+    };
+    println!("{kind}");
+}</code></pre>
+
+<p>Если <code>else</code> нет, выражение возвращает <code>()</code>, и использовать его как значение другого типа нельзя. Для значения <code>else</code> обязателен.</p>
+
+<h3>if let: краткое сопоставление</h3>
+
+<p>Часто нужно обработать только один вариант значения, а остальные игнорировать. Полный <code>match</code> для этого многословен. <code>if let</code> сопоставляет с одним образцом:</p>
+
+<pre><code>fn main() {
+    let config: Option&lt;i32&gt; = Some(5);
+
+    // полный match:
+    match config {
+        Some(v) => println!("значение: {v}"),
+        None => (),
+    }
+
+    // то же короче:
+    if let Some(v) = config {
+        println!("значение: {v}");
+    }
+}</code></pre>
+
+<p><code>if let Some(v) = config</code> читается: «если config подходит под образец <code>Some(v)</code>, свяжи v и выполни блок». Можно добавить <code>else</code>:</p>
+
+<pre><code>fn main() {
+    let config: Option&lt;i32&gt; = None;
+    if let Some(v) = config {
+        println!("есть {v}");
+    } else {
+        println!("пусто");
+    }
+}</code></pre>
+
+<p><code>Option&lt;T&gt;</code> — это «либо значение (<code>Some</code>), либо ничего (<code>None</code>)». Подробно — глава 17. Пока воспринимайте <code>if let</code> как способ «достать значение, если оно есть».</p>
+
+<h3>let else: достань или выйди</h3>
+
+<p><code>let else</code> (стабилен с Rust 1.65) связывает значение из образца, а если не подошло — выполняет расходящийся блок (<code>return</code>, <code>break</code>, <code>continue</code>, <code>panic!</code>):</p>
+
+<pre><code>fn parse_age(s: &str) -> Option&lt;u32&gt; {
+    let Ok(n) = s.parse::&lt;u32&gt;() else {
+        return None;          // не число — выходим
+    };
+    if n > 150 {
+        return None;          // неправдоподобно — выходим
+    }
+    Some(n)                   // n доступна дальше как обычная переменная
+}
+
+fn main() {
+    println!("{:?}", parse_age("30"));   // Some(30)
+    println!("{:?}", parse_age("abc"));  // None
+    println!("{:?}", parse_age("999"));  // None
+}</code></pre>
+
+<p>Преимущество перед <code>if let</code>: связанная переменная (<code>n</code>) остаётся в области видимости <b>после</b> конструкции, а не только внутри блока. Это убирает «ступенчатый» код из вложенных <code>if let</code>. Блок <code>else</code> обязан расходиться (не возвращаться в обычное исполнение) — компилятор это проверяет.</p>
+
+<div class="tip"><b>Когда что использовать.</b> <code>if let</code> — когда действие нужно только внутри ветки «подошло». <code>let else</code> — когда хотите достать значение и продолжить с ним основной код, а при неудаче сразу выйти. <code>match</code> — когда вариантов несколько и все важны.</div>
+
+<h3>matches!: проверка образца</h3>
+
+<p>Макрос <code>matches!</code> возвращает <code>bool</code> — подходит ли значение под образец. Удобно в условиях:</p>
+
+<pre><code>fn main() {
+    let c = 'x';
+    let is_vowel = matches!(c, 'a' | 'e' | 'i' | 'o' | 'u');
+    println!("{is_vowel}"); // false
+
+    let x = Some(3);
+    if matches!(x, Some(n) if n > 2) {
+        println!("больше двух");
+    }
+}</code></pre>
+
+<p>Внутри можно использовать охранные условия (<code>if n > 2</code>) — как в <code>match</code>. Образцы подробно разбираются в главах 8 и 19.</p>
+
+<h3>Частые ошибки</h3>
+
+<ul>
+<li><b>Забыли, что условие — bool.</b> <code>if vec.len()</code> не скомпилируется; нужно <code>if !vec.is_empty()</code> или <code>if vec.len() > 0</code>.</li>
+<li><b>Разные типы веток.</b> <code>if cond { 1 } else { "x" }</code> — ошибка. Ветки должны возвращать один тип.</li>
+<li><b>let else с не-расходящимся else.</b> Блок <code>else</code> должен завершаться <code>return</code>/<code>break</code>/<code>panic!</code> и т.п., иначе ошибка.</li>
+</ul>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите функцию, классифицирующую температуру: ниже 0 — «мороз», 0–15 — «холодно», 16–25 — «тепло», выше — «жара». Используйте <code>if</code>-выражение, возвращающее <code>&str</code>.</li>
+<li>Дан <code>Option&lt;String&gt;</code>. Через <code>if let</code> напечатайте длину строки, если она есть, иначе «пусто».</li>
+<li>Перепишите задачу про возраст из главы 4 с <code>let else</code>: достаньте число или верните <code>None</code>.</li>
+<li>Используйте <code>matches!</code>, чтобы проверить, что символ — цифра от '0' до '9'.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

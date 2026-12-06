@@ -1,0 +1,154 @@
+<article class="ch" id="ch46" data-part="Часть X · Итог" data-title="Стиль и идиомы Rust">
+<div class="ch-meta"><span class="num">46</span><span>Часть X · Итог</span></div>
+<h2>Стиль и идиомы Rust</h2>
+
+<p>Код на Rust может компилироваться, но быть неидиоматичным — «C с синтаксисом Rust» или «Java с трейтами». Эта глава собирает соглашения и паттерны, которые делают код своим для экосистемы. Большинство из них подсказывает clippy.</p>
+
+<h3>Имена</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Сущность</th><th>Стиль</th><th>Пример</th></tr>
+<tr><td>функции, методы, переменные, модули</td><td>snake_case</td><td><code>fn read_line</code>, <code>let max_size</code></td></tr>
+<tr><td>типы, трейты, enum</td><td>PascalCase</td><td><code>struct Task</code>, <code>trait Read</code></td></tr>
+<tr><td>варианты enum</td><td>PascalCase</td><td><code>Priority::High</code></td></tr>
+<tr><td>константы, static</td><td>SCREAMING_SNAKE</td><td><code>const MAX_LEN</code></td></tr>
+<tr><td>параметры типа</td><td>одна заглавная</td><td><code>T</code>, <code>E</code>, <code>K</code>, <code>V</code></td></tr>
+<tr><td>времена жизни</td><td>'короткое</td><td><code>'a</code>, <code>'src</code></td></tr>
+</table>
+</div>
+
+<p>Конструкторы — <code>new()</code>, преобразования — <code>from_x</code>/<code>into_x</code>/<code>as_x</code>/<code>to_x</code>. Геттеры — без префикса <code>get_</code>: <code>fn len(&self)</code>, а не <code>get_len</code>.</p>
+
+<h3>Параметры: заимствуйте, не владейте</h3>
+
+<pre><code>// неидиоматично: забирает владение без нужды
+fn process(s: String, v: Vec&lt;i32&gt;) { /* ... */ }
+
+// идиоматично: принимает срезы
+fn process(s: &str, v: &[i32]) { /* ... */ }</code></pre>
+
+<p><code>&str</code> принимает и String, и литерал, и срез. <code>&[T]</code> — и Vec, и массив. Функция не должна забирать владение, если ей нужно только читать. Владейте, только если сохраняете или потребляете.</p>
+
+<h3>Итераторы вместо циклов</h3>
+
+<pre><code>// неидиоматично
+let mut result = Vec::new();
+for i in 0..v.len() {
+    if v[i] % 2 == 0 { result.push(v[i] * 2); }
+}
+
+// идиоматично
+let result: Vec&lt;i32&gt; = v.iter().filter(|x| *x % 2 == 0).map(|x| x * 2).collect();</code></pre>
+
+<p>Итераторы короче, декларативнее, без проверок границ и без ошибок индексации. Clippy часто сам предлагает замену (<code>needless_range_loop</code>).</p>
+
+<h3>Ошибки: Result и ?</h3>
+
+<pre><code>// неидиоматично: паника на каждой ошибке
+let text = fs::read_to_string(path).unwrap();
+let n: i32 = text.trim().parse().unwrap();
+
+// идиоматично: распространение
+fn load(path: &str) -> Result&lt;i32, AppError&gt; {
+    let text = fs::read_to_string(path)?;
+    Ok(text.trim().parse()?)
+}</code></pre>
+
+<p>Для библиотек — свой тип ошибки (<code>thiserror</code>), для приложений — <code>anyhow</code>. <code>unwrap()</code> оставьте тестам и доказанным местам.</p>
+
+<h3>Newtype: типобезопасность</h3>
+
+<pre><code>struct Meters(f64);
+struct Seconds(f64);
+
+fn speed(d: Meters, t: Seconds) -> f64 { d.0 / t.0 }
+// speed(Seconds(1.0), Meters(2.0)) — не скомпилируется, типы разные</code></pre>
+
+<p>Обёртка отличает «метры» от «секунд» на этапе компиляции. Дёшево (zero-cost) и предотвращает путаницу аргументов.</p>
+
+<h3>Typestate: состояние в типе</h3>
+
+<pre><code>struct Connection&lt;State&gt; { state: State }
+struct Disconnected;
+struct Connected;
+
+impl Connection&lt;Disconnected&gt; {
+    fn connect(self) -> Connection&lt;Connected&gt; { Connection { state: Connected } }
+}
+impl Connection&lt;Connected&gt; {
+    fn send(&self, data: &str) { /* ... */ }
+}</code></pre>
+
+<p>Метод <code>send</code> существует только у подключённого соединения. Вызвать его до <code>connect</code> — ошибка компиляции. Состояние проверяется типами, а не рантайм-флагами.</p>
+
+<h3>Builder: много параметров</h3>
+
+<pre><code>struct Server { host: String, port: u16, tls: bool }
+struct ServerBuilder { host: String, port: u16, tls: bool }
+
+impl ServerBuilder {
+    fn new(host: &str) -> Self { Self { host: host.into(), port: 80, tls: false } }
+    fn port(mut self, p: u16) -> Self { self.port = p; self }
+    fn tls(mut self, on: bool) -> Self { self.tls = on; self }
+    fn build(self) -> Server { Server { host: self.host, port: self.port, tls: self.tls } }
+}
+
+fn main() {
+    let s = ServerBuilder::new("localhost").port(8080).tls(true).build();
+    println!("{}:{}", s.host, s.port);
+}</code></pre>
+
+<p>Заменяет отсутствующие аргументы по умолчанию и перегрузку. Цепочка методов читаема и расширяема.</p>
+
+<h3>Документация</h3>
+
+<pre><code>/// Вычисляет площадь прямоугольника.
+///
+/// # Examples
+///
+/// ```
+/// assert_eq!(area(3.0, 4.0), 12.0);
+/// ```
+///
+/// # Panics
+///
+/// Паникует, если стороны отрицательны.
+pub fn area(w: f64, h: f64) -> f64 { w * h }</code></pre>
+
+<p><code>///</code> — документация элемента (Markdown, с тестами). <code>//!</code> — документация модуля/крейта. Разделы <code># Examples</code>, <code># Panics</code>, <code># Errors</code>, <code># Safety</code> — стандарт. <code>cargo doc</code> собирает сайт.</p>
+
+<h3>Частые ошибки новичков</h3>
+
+<ul>
+<li><b>Clone везде</b> вместо заимствования. Думайте о владении, а не копируйте.</li>
+<li><b>unwrap в продакшне.</b> Обрабатывайте ошибки.</li>
+<li><b>Индексация вместо итераторов.</b> Лишние проверки и баги.</li>
+<li><b>String вместо &str</b> в параметрах. Избыточные аллокации.</li>
+<li><b>Борьба с компилятором.</b> Если не пускает — обычно есть причина.</li>
+<li><b>Наследование через Deref.</b> Композиция и трейты, а не эмуляция иерархии.</li>
+</ul>
+
+<div class="tip"><b>Читайте чужой хороший код.</b> Исходники стандартной библиотеки, крейтов serde, tokio, clap — образцы идиом. API Guidelines (rust-lang.github.io/api-guidelines) — официальный свод соглашений. Clippy — автоматический ревьюер.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>idiomatic</dt><dd>Код в стиле экосистемы, а не «перевод с другого языка».</dd>
+<dt>newtype</dt><dd>Обёртка для типобезопасности.</dd>
+<dt>typestate</dt><dd>Состояние объекта, выраженное типом.</dd>
+<dt>builder</dt><dd>Паттерн пошагового конструирования.</dd>
+<dt>API guidelines</dt><dd>Официальный свод соглашений Rust.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Перепишите цикл с индексацией через итераторы.</li>
+<li>Замените параметры String/Vec на &str/&[T].</li>
+<li>Сделайте newtype для двух физических величин.</li>
+<li>Реализуйте builder для структуры с пятью полями.</li>
+<li>Напишите документацию с примером и запустите cargo test --doc.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

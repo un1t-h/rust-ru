@@ -1,0 +1,218 @@
+<article class="ch" id="ch18" data-part="Часть IV · Составные типы" data-title="Result и обработка ошибок">
+<div class="ch-meta"><span class="num">18</span><span>Часть IV · Составные типы</span></div>
+<h2>Result и обработка ошибок</h2>
+
+<p>В Rust нет исключений. Ошибка — это <b>значение</b> типа <code>Result&lt;T, E&gt;</code>: либо успех <code>Ok(T)</code>, либо ошибка <code>Err(E)</code>. Вы обрабатываете её явно, как любой другой результат. Это многословнее <code>try/catch</code>, но зато ошибка видна в сигнатуре функции и её нельзя «забыть поймать».</p>
+
+<h3>Result<T, E></h3>
+
+<pre><code>enum Result&lt;T, E&gt; {
+    Ok(T),
+    Err(E),
+}</code></pre>
+
+<pre><code>use std::fs;
+
+fn main() {
+    let result = fs::read_to_string("data.txt");
+    match result {
+        Ok(text) => println!("прочитано {} байт", text.len()),
+        Err(e) => println!("не удалось прочитать: {e}"),
+    }
+}</code></pre>
+
+<p>Функции, которые могут завершиться ошибкой, возвращают <code>Result</code>. Тип ошибки <code>E</code> говорит, что именно может пойти не так: <code>std::io::Error</code> для ввода-вывода, <code>ParseIntError</code> для парсинга, ваш собственный тип — для вашей логики.</p>
+
+<h3>Паника против Result</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th><code>panic!</code></th><th><code>Result</code></th></tr>
+<tr><td>Когда</td><td>неисправимая ошибка, баг, нарушенный инвариант</td><td>ожидаемая, исправимая ситуация</td></tr>
+<tr><td>Что делает</td><td>раскручивает стек, завершает поток</td><td>возвращает значение, вызывающий решает</td></tr>
+<tr><td>Пример</td><td>индекс за границей, unwrap на None</td><td>файл не найден, неверный ввод</td></tr>
+</table>
+</div>
+
+<p>Правило: если ситуацию можно обработать и продолжить — <code>Result</code>. Если программа дальше не может работать корректно — <code>panic!</code>. «Файл не открылся» — обычно Result (можно спросить другой путь). «Индекс вышел за границу массива» — паника (это баг).</p>
+
+<h3>unwrap и expect</h3>
+
+<pre><code>fn main() {
+    let n: i32 = "42".parse().unwrap();        // паника на Err
+    let m: i32 = "42".parse().expect("ожидалось число"); // паника с сообщением
+    println!("{n} {m}");
+}</code></pre>
+
+<p><code>unwrap()</code> достаёт <code>Ok</code> или паникует. <code>expect(msg)</code> — то же, но с вашим текстом в панике. Удобно в прототипах, тестах и там, где вы <b>доказали</b>, что ошибки быть не может. В продакшне — осторожно.</p>
+
+<h3>Оператор ? — распространение ошибки</h3>
+
+<p>Главный инструмент. <code>?</code> после <code>Result</code>: если <code>Ok</code> — достаёт значение и продолжает; если <code>Err</code> — <b>досрочно возвращает</b> ошибку из функции:</p>
+
+<pre><code>use std::fs;
+use std::io;
+
+fn read_config() -> Result&lt;String, io::Error&gt; {
+    let text = fs::read_to_string("config.txt")?;  // Err → return Err
+    Ok(text)
+}
+
+fn main() {
+    match read_config() {
+        Ok(t) => println!("{t}"),
+        Err(e) => eprintln!("ошибка: {e}"),
+    }
+}</code></pre>
+
+<p>Без <code>?</code> пришлось бы писать <code>match</code> на каждом шаге. <code>?</code> делает цепочки читаемыми:</p>
+
+<pre><code>use std::fs;
+use std::io;
+
+fn first_line_len(path: &str) -> Result&lt;usize, io::Error&gt; {
+    let text = fs::read_to_string(path)?;
+    let line = text.lines().next().unwrap_or("");
+    Ok(line.len())
+}</code></pre>
+
+<div class="note"><b>? работает и с Option.</b> В функции, возвращающей <code>Option</code>, <code>?</code> после <code>Option</code> вернёт <code>None</code> досрочно. Но смешивать <code>Result</code> и <code>Option</code> в одной функции напрямую нельзя — нужно преобразование (<code>.ok()</code>, <code>.ok_or()</code>).</div>
+
+<h3>? требует совместимого типа ошибки</h3>
+
+<p>Функция должна возвращать <code>Result</code> (или <code>Option</code>) с типом ошибки, в который ошибка выражения <b>преобразуется</b> через <code>From</code>. Если типы разные, нужен свой тип ошибки или <code>Box&lt;dyn Error&gt;</code>.</p>
+
+<h3>main, возвращающий Result</h3>
+
+<pre><code>use std::fs;
+use std::io;
+
+fn main() -> Result&lt;(), io::Error&gt; {
+    let text = fs::read_to_string("data.txt")?;
+    println!("{text}");
+    Ok(())
+}</code></pre>
+
+<p>Если <code>main</code> возвращает <code>Err</code>, программа завершится с кодом 1 и напечатает ошибку через Debug. Удобно для маленьких утилит.</p>
+
+<h3>Box<dyn Error>: быстрый способ</h3>
+
+<p>Когда не хочется заводить свой тип, можно вернуть «любую ошибку»:</p>
+
+<pre><code>use std::error::Error;
+use std::fs;
+
+fn load() -> Result&lt;i32, Box&lt;dyn Error&gt;&gt; {
+    let text = fs::read_to_string("num.txt")?;   // io::Error
+    let n: i32 = text.trim().parse()?;            // ParseIntError
+    Ok(n)
+}</code></pre>
+
+<p><code>Box&lt;dyn Error&gt;</code> — трейт-объект (глава 22), принимающий любую ошибку, реализующую <code>Error</code>. Разные <code>?</code> с разными типами ошибок работают, потому что обе конвертируются в него. Минус: вызывающий не знает конкретный тип и не может разобрать варианты. Для библиотек лучше свой тип.</p>
+
+<h3>Свой тип ошибки</h3>
+
+<p>Идиоматичный путь — enum с вариантами ошибок, реализацией <code>Display</code>, <code>Error</code> и <code>From</code> для конверсии:</p>
+
+<div class="filename">src/main.rs</div>
+<pre><code>use std::fmt;
+use std::fs;
+use std::num::ParseIntError;
+
+#[derive(Debug)]
+enum AppError {
+    Io(std::io::Error),
+    Parse(ParseIntError),
+    Empty,
+}
+
+impl fmt::Display for AppError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            AppError::Io(e) => write!(f, "ошибка ввода-вывода: {e}"),
+            AppError::Parse(e) => write!(f, "не число: {e}"),
+            AppError::Empty => write!(f, "файл пуст"),
+        }
+    }
+}
+
+impl std::error::Error for AppError {}
+
+impl From&lt;std::io::Error&gt; for AppError {
+    fn from(e: std::io::Error) -> Self { AppError::Io(e) }
+}
+impl From&lt;ParseIntError&gt; for AppError {
+    fn from(e: ParseIntError) -> Self { AppError::Parse(e) }
+}
+
+fn load_number(path: &str) -> Result&lt;i32, AppError&gt; {
+    let text = fs::read_to_string(path)?;   // io::Error → AppError через From
+    let trimmed = text.trim();
+    if trimmed.is_empty() { return Err(AppError::Empty); }
+    let n = trimmed.parse()?;               // ParseIntError → AppError
+    Ok(n)
+}
+
+fn main() {
+    match load_number("num.txt") {
+        Ok(n) => println!("число: {n}"),
+        Err(e) => eprintln!("ошибка: {e}"),
+    }
+}</code></pre>
+
+<p>Благодаря <code>From</code>, оператор <code>?</code> сам конвертирует <code>io::Error</code> и <code>ParseIntError</code> в <code>AppError</code>. Вызывающий может <code>match</code> по конкретным вариантам. В реальных проектах эту рутину упрощают крейты <code>thiserror</code> (для библиотек) и <code>anyhow</code> (для приложений).</p>
+
+<h3>Комбинаторы Result</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Метод</th><th>Что делает</th></tr>
+<tr><td><code>is_ok()</code> / <code>is_err()</code></td><td>проверка варианта</td></tr>
+<tr><td><code>unwrap()</code> / <code>expect()</code></td><td>достать Ok или паника</td></tr>
+<tr><td><code>unwrap_or()</code> / <code>unwrap_or_else()</code></td><td>достать или значение по умолчанию</td></tr>
+<tr><td><code>map(f)</code> / <code>map_err(f)</code></td><td>преобразовать Ok / Err</td></tr>
+<tr><td><code>and_then(f)</code></td><td>цепочка операций с Result</td></tr>
+<tr><td><code>ok()</code> / <code>err()</code></td><td>превратить в Option</td></tr>
+<tr><td><code>inspect(f)</code> / <code>inspect_err(f)</code></td><td>подсмотреть значение, не меняя его</td></tr>
+</table>
+</div>
+
+<h3>Макросы паники</h3>
+
+<pre><code>fn main() {
+    // panic!("всё пропало: {}", 42);   // аварийное завершение
+    let x: Option&lt;i32&gt; = None;
+    // x.unwrap();                      // паника на None
+    todo!("реализовать позже");         // паника-заглушка
+}</code></pre>
+
+<ul>
+<li><code>panic!</code> — явная паника с сообщением.</li>
+<li><code>todo!</code> / <code>unimplemented!</code> — заглушки «ещё не сделано».</li>
+<li><code>unreachable!</code> — «сюда никогда не попадём» (если попали — баг).</li>
+<li><code>assert!</code> / <code>assert_eq!</code> / <code>debug_assert!</code> — проверки инвариантов (глава 29).</li>
+</ul>
+
+<div class="tip"><b>Обрабатывайте ошибки на границах.</b> Внутри библиотеки возвращайте <code>Result</code> с конкретным типом. На границе приложения (main, обработчик запроса) решайте: залогировать, показать пользователю, повторить или упасть. Не глотайте ошибки молча — <code>let _ = risky();</code> почти всегда баг.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Result&lt;T,E&gt;</dt><dd>Ok(T) или Err(E) — recoverable ошибка как значение.</dd>
+<dt>? operator</dt><dd>Досрочный возврат ошибки из функции.</dd>
+<dt>panic!</dt><dd>Аварийное завершение потока при неисправимой ошибке.</dd>
+<dt>From</dt><dd>Трейт конверсии, позволяющий <code>?</code> между разными типами ошибок.</dd>
+<dt>Box&lt;dyn Error&gt;</dt><dd>«Любая ошибка» — трейт-объект для простых случаев.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите функцию, читающую файл и парсящую первое число, возвращающую <code>Result&lt;i32, Box&lt;dyn Error&gt;&gt;</code>.</li>
+<li>Заведите свой enum ошибок с вариантами Io, Parse, Empty и реализуйте Display и From.</li>
+<li>Перепишите цепочку из трёх <code>match</code> через <code>?</code>.</li>
+<li>Сделайте <code>main</code>, возвращающий <code>Result</code>, и проверьте код завершения при ошибке.</li>
+<li>Объясните, когда <code>unwrap()</code> оправдан, а когда — нет.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

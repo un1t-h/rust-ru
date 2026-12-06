@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Язык Rust по-русски — курс, справочник и шпаргалка</title>
+<meta name="description" content="Бесплатный курс по языку программирования Rust на русском языке: 50 глав от нуля до собственного проекта, справочник по стандартной библиотеке и шпаргалка по синтаксису. Работает офлайн, без трекеров.">
+<link rel="canonical" href="https://un1t-h.github.io/rust-ru/">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Язык Rust по-русски">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:url" content="https://un1t-h.github.io/rust-ru/">
+<meta property="og:title" content="Язык Rust по-русски — курс, справочник и шпаргалка">
+<meta property="og:description" content="Бесплатный курс по языку программирования Rust на русском языке: 50 глав от нуля до собственного проекта, справочник по стандартной библиотеке и шпаргалка по синтаксису. Работает офлайн, без трекеров.">
+<meta property="og:image" content="https://un1t-h.github.io/rust-ru/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#B7410E">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%23B7410E'/><text x='16' y='24' font-family='monospace' font-size='22' font-weight='bold' fill='%23ffffff' text-anchor='middle'>R</text></svg>">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F5F5F5; --card:#FFFFFF; --ink:#171717; --muted:#6E6E6E; --rule:#E2E2E2;
+  --course:#B7410E; --ref:#1B5C82; --sheet:#7A2E4E;
+  --sans:"IBM Plex Sans",system-ui,sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.6 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:940px;margin:0 auto;padding:0 24px}
+
+header{padding:80px 0 40px}
+.eyebrow{font:500 12px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted)}
+h1{font:700 clamp(46px,9vw,92px)/0.9 var(--cond);letter-spacing:-.02em;margin:16px 0 0}
+h1 em{font-style:normal;color:var(--course)}
+.lede{font-size:19px;max-width:58ch;color:#3A3A3A;margin:22px 0 0}
+.lede code{font:500 15px var(--mono);background:#EAEAEA;padding:1px 6px;border-radius:3px}
+
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:44px 0 0}
+.card{
+  display:flex;flex-direction:column;text-decoration:none;color:inherit;
+  background:var(--card);border:1px solid var(--rule);border-radius:4px;
+  padding:26px 22px;position:relative;overflow:hidden;transition:transform .15s,border-color .15s;
+}
+.card:hover{transform:translateY(-2px);border-color:#B8B8B8}
+.card:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.card .bar{position:absolute;top:0;left:0;right:0;height:5px}
+.c-course .bar{background:var(--course)}
+.c-ref .bar{background:var(--ref)}
+.c-sheet .bar{background:var(--sheet)}
+.card .tag{font:500 10.5px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-top:8px;display:block}
+.card h2{font:700 29px/1.05 var(--cond);letter-spacing:-.01em;margin:12px 0 8px}
+.card p{margin:0 0 auto;font-size:14.5px;color:#484848;line-height:1.55}
+.card .go{display:inline-flex;align-items:center;gap:6px;margin-top:20px;font:500 13.5px var(--sans)}
+.c-course .go{color:var(--course)}
+.c-ref .go{color:var(--ref)}
+.c-sheet .go{color:var(--sheet)}
+.card .go svg{width:14px;height:14px;transition:transform .15s}
+.card:hover .go svg{transform:translateX(3px)}
+
+.meta{margin:48px 0 0;padding-top:26px;border-top:1px solid var(--rule);display:flex;gap:34px;flex-wrap:wrap}
+.meta div b{display:block;font:700 26px var(--cond);letter-spacing:-.01em}
+.meta div span{font-size:12.5px;color:var(--muted)}
+
+h3{font:600 20px/1.3 var(--cond);letter-spacing:-.01em;margin:52px 0 12px}
+.note{font-size:15px;color:#3F3F3F;max-width:70ch}
+.note a{color:var(--course)}
+.note code{font:500 13.5px var(--mono);background:#EAEAEA;padding:1px 5px;border-radius:3px}
+
+.route{display:grid;grid-template-columns:auto 1fr;gap:10px 16px;margin:16px 0 0;max-width:70ch;font-size:15px}
+.route dt{font:500 12px var(--mono);color:var(--muted);letter-spacing:.06em;padding-top:3px;white-space:nowrap}
+.route dd{margin:0;color:#3F3F3F}
+.route dd a{color:var(--course)}
+
+footer{margin-top:64px;padding:26px 0 60px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted)}
+footer a{color:var(--ink)}
+
+@media (max-width:820px){ .cards{grid-template-columns:1fr} header{padding-top:52px} .meta{gap:22px} }
+@media (max-width:560px){ .route{grid-template-columns:1fr;gap:2px 0} .route dt{padding-top:10px} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="eyebrow">stable Rust · edition 2024 · без предварительных знаний</div>
+    <h1>Язык Rust<br><em>по-русски</em></h1>
+    <p class="lede">Три открытых материала для тех, кто учит Rust с нуля или возвращается к нему после перерыва: последовательный курс с объяснениями, справочник по стандартной библиотеке и шпаргалка по синтаксису. Каждый — самодостаточная HTML-страница: работает офлайн, без сборки, без трекеров и без рекламы.</p>
+  </header>
+
+  <div class="cards">
+    <a class="card c-course" href="course.html">
+      <div class="bar"></div>
+      <span class="tag">50 глав · с нуля до проекта</span>
+      <h2>Курс</h2>
+      <p>От «что такое владение» до собранного проекта на несколько файлов: типы, заимствование, время жизни, трейты, коллекции, умные указатели, многопоточность, async, unsafe, FFI, embedded и итоговая программа.</p>
+      <span class="go">Начать курс <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+
+    <a class="card c-ref" href="reference.html">
+      <div class="bar"></div>
+      <span class="tag">266 записей · живой поиск</span>
+      <h2>Справочник</h2>
+      <p>Типы, трейты, методы и макросы стандартной библиотеки с переводом: String, Vec, Option, Result, итераторы, коллекции, многопоточность, файлы, форматирование и FFI. Поиск по имени или по смыслу.</p>
+      <span class="go">Открыть справочник <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+
+    <a class="card c-sheet" href="cheatsheet.html">
+      <div class="bar"></div>
+      <span class="tag">22 раздела · всё на одной странице</span>
+      <h2>Шпаргалка</h2>
+      <p>То, что забывается: правила владения и заимствования, типы, Option/Result, итераторы, трейты, многопоточность, команды cargo, спецификаторы формата и расшифровка кодов ошибок компилятора.</p>
+      <span class="go">Открыть шпаргалку <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </a>
+  </div>
+
+  <div class="meta">
+    <div><b>50</b><span>глав курса</span></div>
+    <div><b>350+</b><span>примеров кода</span></div>
+    <div><b>266</b><span>записей в справочнике</span></div>
+    <div><b>0</b><span>трекеров и рекламы</span></div>
+  </div>
+
+  <h3>С чего начать</h3>
+  <dl class="route">
+    <dt>Совсем с нуля</dt>
+    <dd>По порядку с <a href="course.html#ch01">главы 1</a>. Первые пять глав — установка, переменные, ввод-вывод и операторы; после них уже можно писать работающие программы.</dd>
+
+    <dt>Знаю C или C++</dt>
+    <dd>Пролистайте части I–II и начните всерьёз с <a href="course.html#ch10">главы 10</a> — стек, куча и владение. Это то, чего нет в C, и то, ради чего Rust изучают. Затем <a href="course.html#ch38">unsafe</a> и <a href="course.html#ch39">FFI</a>.</dd>
+
+    <dt>Знаю Python / Go / Java</dt>
+    <dd>Сосредоточьтесь на <a href="course.html#ch11">владении</a>, <a href="course.html#ch12">заимствовании</a> и <a href="course.html#ch15">времени жизни</a> — это заменяет сборщик мусора. Дальше <a href="course.html#ch18">Result вместо исключений</a> и <a href="course.html#ch21">трейты вместо интерфейсов</a>.</dd>
+
+    <dt>Освежить знания</dt>
+    <dd>Откройте <a href="cheatsheet.html">шпаргалку</a> и <a href="course.html#ch45">главу 45</a> про ошибки компилятора. Дальше по интересу: <a href="course.html#ch24">итераторы</a>, <a href="course.html#ch35">многопоточность</a>, <a href="course.html#ch37">async</a>.</dd>
+
+    <dt>Ищу конкретное</dt>
+    <dd>В курсе поиск по всем главам (клавиша <code>/</code>), в справочнике и шпаргалке — тоже. Можно и ссылкой: <code>reference.html?q=unwrap</code>.</dd>
+  </dl>
+
+  <h3>Как это устроено</h3>
+  <p class="note">Примеры ориентированы на <b>stable Rust, edition 2024</b> и проверены компилятором <code>rustc</code> 1.100; итоговый проект собран, прогнан под тестами, <code>clippy -D warnings</code> и <code>rustfmt</code>. Async-примеры проверены с <code>tokio</code>, процедурные макросы — с <code>syn</code>/<code>quote</code>. Ориентир — обычный десктопный Linux/macOS, но отличия Windows и embedded отмечены там, где они есть.</p>
+  <p class="note">Курс запоминает, какие главы вы открывали, — прогресс хранится только в вашем браузере и никуда не отправляется. Ни одна из трёх страниц не делает сетевых запросов, кроме загрузки шрифтов; без интернета шрифты просто заменятся системными, а всё остальное будет работать.</p>
+
+  <h3>Почему это существует</h3>
+  <p class="note">Материалов по Rust на русском немало, но они распадаются на две крайности: либо перевод официальной книги без адаптации, либо разрозненные статьи для тех, кто уже всё знает. Здесь сделана попытка дать связный современный путь: от первой программы до понимания, кто владеет памятью и почему компилятор спорит, — с честными объяснениями владения, заимствования и времени жизни, которые обычно пропускают. Курс опирается на опыт системного программирования: если вы писали на C, многие главы покажут, как Rust решает знакомые вам проблемы.</p>
+
+  <footer>
+    Сделано с помощью Claude. Текст — CC BY 4.0, используйте и правьте свободно с указанием источника.
+    Исходники и issues — <a href="https://github.com/un1t-h/rust-ru" target="_blank" rel="noopener">github.com/un1t-h/rust-ru</a>.
+    Другие проекты — <a href="https://un1t-h.github.io/">un1t-h.github.io</a>.
+  </footer>
+</div>
+</body>
+</html>

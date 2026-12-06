@@ -1,0 +1,143 @@
+<article class="ch" id="ch32" data-part="Часть VII · Умные указатели" data-title="Cell и RefCell: внутренняя изменяемость">
+<div class="ch-meta"><span class="num">32</span><span>Часть VII · Умные указатели</span></div>
+<h2>Cell и RefCell: внутренняя изменяемость</h2>
+
+<p>Обычно Rust требует <code>&mut</code> для изменения и проверяет правила заимствования при компиляции. Но иногда нужно менять данные через разделяемую ссылку <code>&T</code> — например, кэш внутри неизменяемого объекта или счётчик в разделяемой структуре. Это называется <b>внутренняя изменяемость</b> (interior mutability), и для неё есть <code>Cell&lt;T&gt;</code> и <code>RefCell&lt;T&gt;</code>.</p>
+
+<h3>Cell<T>: для Copy-типов</h3>
+
+<p><code>Cell</code> позволяет читать и писать значение через <code>&Cell</code>, без всяких проверок заимствования — потому что значение просто копируется наружу и обратно:</p>
+
+<pre><code>use std::cell::Cell;
+
+struct Counter { hits: Cell&lt;u32&gt; }
+
+impl Counter {
+    fn new() -> Self { Self { hits: Cell::new(0) } }
+    fn hit(&self) {                       // &self, не &mut!
+        self.hits.set(self.hits.get() + 1);
+    }
+    fn get(&self) -> u32 { self.hits.get() }
+}
+
+fn main() {
+    let c = Counter::new();
+    c.hit(); c.hit();
+    println!("{}", c.get()); // 2
+}</code></pre>
+
+<p>Cell работает только с <code>Copy</code>-типами (числа, bool). Он не даёт ссылку внутрь — только <code>get()</code> (копия) и <code>set()</code>. Поэтому правил заимствования нарушить невозможно: никто не держит ссылку на содержимое.</p>
+
+<h3>RefCell<T>: проверка в рантайме</h3>
+
+<p>Для не-Copy типов (String, Vec) есть <code>RefCell</code>. Он переносит проверку правил заимствования с этапа компиляции в <b>рантайм</b>:</p>
+
+<pre><code>use std::cell::RefCell;
+
+fn main() {
+    let data = RefCell::new(String::from("привет"));
+    data.borrow_mut().push_str(", мир");   // изменяемое заимствование
+    println!("{}", data.borrow());         // разделяемое: привет, мир
+}</code></pre>
+
+<ul>
+<li><code>.borrow()</code> → <code>Ref&lt;T&gt;</code> (разделяемая ссылка, счётчик читателей).</li>
+<li><code>.borrow_mut()</code> → <code>RefMut&lt;T&gt;</code> (исключительная).</li>
+<li>Правила те же: много читателей <b>или</b> один писатель. Но нарушение — <b>паника в рантайме</b>, а не ошибка компиляции.</li>
+</ul>
+
+<pre><code>use std::cell::RefCell;
+
+fn main() {
+    let c = RefCell::new(5);
+    let r1 = c.borrow();
+    // let r2 = c.borrow_mut();  // паника: уже есть borrow
+    println!("{r1}");
+}</code></pre>
+
+<pre class="plain"><code>thread 'main' panicked at ...:
+already borrowed: BorrowMutError</code></pre>
+
+<div class="warn"><b>RefCell переносит ошибку в рантайм.</b> То, что обычный borrow checker поймал бы при компиляции, RefCell ловит паникой при работе. Это осознанная сделка: гибкость ценой риска. Используйте RefCell, когда структура владения действительно не укладывается в статические правила, и покрывайте такие места тестами.</div>
+
+<h3>Rc<RefCell<T>>: разделяемое изменение</h3>
+
+<p>Комбинация даёт несколько владельцев <b>и</b> возможность менять:</p>
+
+<pre><code>use std::cell::RefCell;
+use std::rc::Rc;
+
+fn main() {
+    let shared = Rc::new(RefCell::new(vec![1, 2, 3]));
+    let a = Rc::clone(&shared);
+    let b = Rc::clone(&shared);
+    a.borrow_mut().push(4);
+    b.borrow_mut().push(5);
+    println!("{:?}", shared.borrow()); // [1, 2, 3, 4, 5]
+}</code></pre>
+
+<p>Rc даёт разделяемое владение, RefCell — изменяемость через <code>&</code>. Вместе — графы, кэши, наблюдатели, где несколько частей меняют общие данные в одном потоке.</p>
+
+<h3>try_borrow: без паники</h3>
+
+<pre><code>use std::cell::RefCell;
+
+fn main() {
+    let c = RefCell::new(5);
+    let held = c.borrow();
+    match c.try_borrow_mut() {
+        Ok(mut g) => *g += 1,
+        Err(_) => println!("занято, пропускаем"),
+    }
+    drop(held);
+    println!("{}", c.borrow());
+}</code></pre>
+
+<p><code>try_borrow()</code> / <code>try_borrow_mut()</code> возвращают <code>Result</code> вместо паники — можно обработать конфликт gracefully.</p>
+
+<h3>Cell, RefCell и потоки</h3>
+
+<p>Cell и RefCell <b>не Sync</b> — их нельзя разделять между потоками. Для многопоточной внутренней изменяемости есть аналоги с блокировками:</p>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Один поток</th><th>Много потоков</th><th>Проверка</th></tr>
+<tr><td><code>Cell&lt;T&gt;</code></td><td><code>Atomic*</code> (для Copy)</td><td>нет / атомарность</td></tr>
+<tr><td><code>RefCell&lt;T&gt;</code></td><td><code>Mutex&lt;T&gt;</code> / <code>RwLock&lt;T&gt;</code></td><td>рантайм-паника / блокировка</td></tr>
+</table>
+</div>
+
+<p>Mutex и RwLock — глава 35. Они дают внутреннюю изменяемость с синхронизацией потоков.</p>
+
+<h3>Когда это нужно</h3>
+
+<ul>
+<li>Кэш или мемоизация внутри «неизменяемого» сервиса.</li>
+<li>Счётчики, метрики, статистика.</li>
+<li>Графы и деревья с обратными ссылками.</li>
+<li>Моки и шпионы в тестах (записывать вызовы через &self).</li>
+</ul>
+
+<div class="tip"><b>Сначала попробуйте обычное &mut.</b> Внутренняя изменяемость — запасной инструмент, а не первый выбор. Если задачу решает <code>&mut self</code> — используйте его: проверка при компиляции надёжнее рантайм-паники. RefCell берите, когда статические правила реально мешают.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>interior mutability</dt><dd>Изменение через &T вместо &mut T.</dd>
+<dt>Cell&lt;T&gt;</dt><dd>get/set для Copy-типов, без проверок.</dd>
+<dt>RefCell&lt;T&gt;</dt><dd>borrow/borrow_mut с проверкой в рантайме.</dd>
+<dt>Ref / RefMut</dt><dd>Умные стражи заимствования, освобождают при drop.</dd>
+<dt>UnsafeCell</dt><dd>Фундамент всей внутренней изменяемости (unsafe).</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Сделайте структуру с Cell-счётчиком и методом, меняющим его через &self.</li>
+<li>Оберните Vec в RefCell и измените через borrow_mut.</li>
+<li>Вызовите borrow_mut при активном borrow и поймайте панику.</li>
+<li>Создайте Rc&lt;RefCell&lt;Vec&gt;&gt;, разделите между двумя владельцами и измените из обоих.</li>
+<li>Используйте try_borrow_mut, чтобы избежать паники.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

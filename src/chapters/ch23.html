@@ -1,0 +1,142 @@
+<article class="ch" id="ch23" data-part="Часть V · Обобщения и абстракции" data-title="Замыкания">
+<div class="ch-meta"><span class="num">23</span><span>Часть V · Обобщения и абстракции</span></div>
+<h2>Замыкания</h2>
+
+<p>Замыкание (closure) — анонимная функция, которая может <b>захватывать</b> переменные из окружающей области видимости. В Rust замыкания — основа итераторов, колбэков и функционального стиля. Они компилируются в такие же эффективные структуры, как написанные вручную, — ещё одна zero-cost абстракция.</p>
+
+<h3>Синтаксис</h3>
+
+<pre><code>fn main() {
+    let add = |a: i32, b: i32| a + b;
+    let square = |x| x * x;          // типы выводятся
+    let greet = || println!("привет");
+
+    println!("{}", add(2, 3));       // 5
+    println!("{}", square(4));       // 16
+    greet();
+}</code></pre>
+
+<p>Параметры — между вертикальными чертами <code>|...|</code>, тело — выражение или блок. Типы обычно выводятся из первого вызова. Замыкание — значение, его можно хранить в переменной, передавать, возвращать.</p>
+
+<h3>Захват окружения</h3>
+
+<p>В отличие от функции, замыкание видит переменные вокруг:</p>
+
+<pre><code>fn main() {
+    let factor = 10;
+    let scale = |x| x * factor;      // захватил factor по ссылке
+    println!("{}", scale(5));        // 50
+    println!("{factor}");            // factor всё ещё доступен
+}</code></pre>
+
+<p>Rust захватывает переменные <b>наименее ограничивающим</b> способом: сначала пробует <code>&</code> (чтение), потом <code>&mut</code> (изменение), потом по значению (перемещение). Что именно нужно — зависит от тела.</p>
+
+<h3>Три трейта: Fn, FnMut, FnOnce</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Трейт</th><th>Захват</th><th>Можно звать</th></tr>
+<tr><td><code>Fn</code></td><td>по <code>&</code> (чтение)</td><td>много раз, параллельно</td></tr>
+<tr><td><code>FnMut</code></td><td>по <code>&mut</code> (изменение)</td><td>много раз, но эксклюзивно</td></tr>
+<tr><td><code>FnOnce</code></td><td>по значению (перемещение)</td><td>один раз (потребляет захваченное)</td></tr>
+</table>
+</div>
+
+<pre><code>fn main() {
+    let s = String::from("привет");
+    let consume = || drop(s);        // FnOnce: забирает s
+    consume();
+    // consume();                    // ошибка: s уже перемещена
+}</code></pre>
+
+<p>Каждое замыкание реализует один из этих трейтов (Fn ⊂ FnMut ⊂ FnOnce). Когда функция принимает замыкание, она указывает нужный:</p>
+
+<pre><code>fn apply&lt;F: Fn(i32) -> i32&gt;(f: F, x: i32) -> i32 { f(x) }
+fn apply_mut&lt;F: FnMut(i32) -> i32&gt;(mut f: F, x: i32) -> i32 { f(x) }
+fn apply_once&lt;F: FnOnce(i32) -> i32&gt;(f: F, x: i32) -> i32 { f(x) }
+
+fn main() {
+    println!("{}", apply(|x| x + 1, 5));       // 6
+    println!("{}", apply_once(|x| x * 2, 5));  // 10
+}</code></pre>
+
+<h3>move: захват по значению</h3>
+
+<p>Ключевое слово <code>move</code> заставляет замыкание забрать переменные в собственность, даже если хватило бы ссылки. Нужно, когда замыкание переживает окружение (поток, возврат из функции):</p>
+
+<pre><code>fn make_adder(n: i32) -> impl Fn(i32) -> i32 {
+    move |x| x + n                 // n перемещена в замыкание
+}
+
+fn main() {
+    let add5 = make_adder(5);
+    println!("{}", add5(10));      // 15
+}</code></pre>
+
+<p>Без <code>move</code> замыкание захватило бы <code>n</code> по ссылке, а ссылка повисла бы после возврата из <code>make_adder</code>. Компилятор это поймает и потребует <code>move</code>.</p>
+
+<h3>Замыкания в итераторах</h3>
+
+<p>Самое частое применение:</p>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3, 4, 5];
+    let doubled: Vec&lt;i32&gt; = v.iter().map(|x| x * 2).collect();
+    let evens: Vec&lt;&i32&gt; = v.iter().filter(|x| *x % 2 == 0).collect();
+    let sum: i32 = v.iter().fold(0, |acc, x| acc + x);
+    println!("{doubled:?} {evens:?} {sum}");
+
+    let mut words = vec!["banana", "apple", "cherry"];
+    words.sort_by_key(|w| w.len());   // замыкание-ключ
+    println!("{words:?}");
+}</code></pre>
+
+<h3>Захват в edition 2021+: по полям</h3>
+
+<p>Начиная с edition 2021, замыкания захватывают <b>отдельные поля</b>, а не всю структуру. Это уменьшает конфликты заимствования:</p>
+
+<pre><code>struct Data { a: String, b: String }
+
+fn main() {
+    let d = Data { a: String::from("A"), b: String::from("B") };
+    let use_a = || println!("{}", d.a);   // захватит только d.a
+    println!("{}", d.b);                  // d.b свободен — ок
+    use_a();
+}</code></pre>
+
+<h3>Хранение замыканий</h3>
+
+<p>Тип каждого замыкания уникален и безымянен. Чтобы хранить разные замыкания вместе, используют трейт-объект:</p>
+
+<pre><code>fn main() {
+    let ops: Vec&lt;Box&lt;dyn Fn(i32) -> i32&gt;&gt; = vec![
+        Box::new(|x| x + 1),
+        Box::new(|x| x * 2),
+    ];
+    for op in &ops {
+        println!("{}", op(5));   // 6, 10
+    }
+}</code></pre>
+
+<div class="tip"><b>Замыкание vs функция.</b> Функция (<code>fn</code>) не захватывает окружение и имеет нулевой размер. Замыкание — структура с захваченными данными. Если окружение не нужно, <code>fn</code> проще и дешевле. Если нужно — замыкание. Указатель на функцию <code>fn(i32)->i32</code> можно передать туда, где ждут <code>Fn</code>, но не наоборот.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>closure</dt><dd>Анонимная функция с захватом окружения.</dd>
+<dt>capture</dt><dd>Захват переменных: по &, &mut или по значению.</dd>
+<dt>Fn / FnMut / FnOnce</dt><dd>Трейты замыканий по способу захвата.</dd>
+<dt>move</dt><dd>Принудительный захват по значению.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите замыкание, захватывающее счётчик и увеличивающее его при каждом вызове (FnMut).</li>
+<li>Сделайте функцию <code>make_multiplier(n)</code>, возвращающую замыкание через <code>move</code>.</li>
+<li>Отсортируйте вектор структур по полю через <code>sort_by_key</code>.</li>
+<li>Соберите <code>Vec&lt;Box&lt;dyn Fn&gt;&gt;</code> из трёх операций и примените их к числу.</li>
+<li>Объясните, почему замыкание, перемещающее String, — это FnOnce.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

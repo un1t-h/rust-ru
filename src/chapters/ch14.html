@@ -1,0 +1,168 @@
+<article class="ch" id="ch14" data-part="Часть III · Владение и память" data-title="Строки: String, &str и UTF-8">
+<div class="ch-meta"><span class="num">14</span><span>Часть III · Владение и память</span></div>
+<h2>Строки: String, &str и UTF-8</h2>
+
+<p>Строки — источник путаницы номер один у пришедших из C. В C строка — это <code>char*</code>, массив байтов с нулём в конце, и вы сами следите за кодировкой. В Rust два основных строковых типа: <code>String</code> (владеющая, растущая, в куче) и <code>&str</code> (срез, вид на текст). Оба хранят <b>UTF-8</b>, и это меняет всё: длину, индексацию, сравнение.</p>
+
+<h3>String против &str</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th><code>String</code></th><th><code>&str</code></th></tr>
+<tr><td>Владение</td><td>да</td><td>нет, заимствует</td></tr>
+<tr><td>Память</td><td>куча, растёт</td><td>ссылается на чужую</td></tr>
+<tr><td>Изменяемость</td><td>можно менять (mut)</td><td>только чтение</td></tr>
+<tr><td>Аналог в C</td><td>владеющий <code>char*</code> + free</td><td><code>const char*</code> на чужой буфер</td></tr>
+<tr><td>Когда</td><td>храните, строите, меняете</td><td>передаёте почитать, литералы</td></tr>
+</table>
+</div>
+
+<pre><code>fn main() {
+    let mut owned = String::from("привет"); // String в куче
+    owned.push_str(", мир");
+    let borrowed: &str = &owned;            // вид на неё
+    let literal: &str = "литерал";          // &'static str
+    println!("{owned} / {borrowed} / {literal}");
+}</code></pre>
+
+<h3>Создание String</h3>
+
+<pre><code>fn main() {
+    let a = String::new();             // пустая
+    let b = String::from("текст");     // из литерала
+    let c = "текст".to_string();       // то же, через ToString
+    let d = format!("{} + {}", 1, 2);  // "1 + 2"
+    let e = ['a', 'b'].iter().collect::<String>(); // из итератора
+    println!("{a:?} {b} {c} {d} {e}");
+}</code></pre>
+
+<h3>UTF-8: байты, символы, графемы</h3>
+
+<p>Три разных «длины» строки:</p>
+
+<ul>
+<li><b>Байты</b> — сколько памяти занимает UTF-8. <code>.len()</code> возвращает именно их.</li>
+<li><b>Символы (chars)</b> — Unicode-скалярные значения. Кириллица — 2 байта на символ, эмодзи — 4, ASCII — 1.</li>
+<li><b>Графемы</b> — то, что человек считает «одной буквой» (например, «й» = «и» + breve, или флаг из двух regional indicators). В стандартной библиотеке итератора по графемам нет — нужен крейт <code>unicode-segmentation</code>.</li>
+</ul>
+
+<pre><code>fn main() {
+    let s = String::from("привет");
+    println!("{}", s.len());            // 12 — байт
+    println!("{}", s.chars().count());  // 6 — символов
+    let emoji = String::from("🦀");
+    println!("{}", emoji.len());        // 4 байта
+    println!("{}", emoji.chars().count()); // 1 символ
+}</code></pre>
+
+<div class="warn"><b>.len() — это байты, не символы.</b> Для ASCII они совпадают, для кириллицы и эмодзи — нет. Если нужно число символов, используйте <code>.chars().count()</code>. Это частая ошибка при подсчёте «длины имени».</div>
+
+<h3>Перебор строки</h3>
+
+<pre><code>fn main() {
+    let s = "привет";
+    for c in s.chars() { print!("[{c}]"); }      // по символам
+    println!();
+    for b in s.bytes() { print!("{b} "); }        // по байтам
+    println!();
+    for (i, c) in s.char_indices() {              // символ + байтовый индекс
+        if i == 0 { println!("первый: {c}"); }
+    }
+}</code></pre>
+
+<p>Прямой индексации <code>s[0]</code> нет (глава 13). Нужен n-й символ — <code>s.chars().nth(n)</code> (вернёт <code>Option&lt;char&gt;</code>). Нужны байты — <code>s.as_bytes()</code>.</p>
+
+<h3>Конкатенация</h3>
+
+<pre><code>fn main() {
+    let a = String::from("привет");
+    let b = String::from(", мир");
+    let c = a + &b;          // a перемещена! b заимствована
+    println!("{c}");         // привет, мир
+    // println!("{a}");      // ошибка: a перемещена в оператор +
+
+    let x = String::from("foo");
+    let y = String::from("bar");
+    let z = format!("{x}{y}"); // ничего не перемещает
+    println!("{z} {x} {y}");   // все живы
+}</code></pre>
+
+<p>Оператор <code>+</code> для строк — это <code>fn add(self, rhs: &str) -> String</code>: левый операнд <b>забирается</b>, правый заимствуется. Чтобы не терять значения, используйте <code>format!</code> или <code>push_str</code>:</p>
+
+<pre><code>fn main() {
+    let mut s = String::from("привет");
+    s.push_str(", мир");   // добавить &str
+    s.push('!');           // добавить char
+    println!("{s}");       // привет, мир!
+}</code></pre>
+
+<div class="tip"><b>В цикле не конкатенируйте через <code>+</code> или <code>format!</code> на каждой итерации.</b> Это перевыделяет память. Заведите один <code>String</code> и делайте <code>push_str</code>, либо соберите итератор через <code>.collect::&lt;String&gt;()</code> или <code>.join()</code>.</div>
+
+<h3>Полезные методы</h3>
+
+<pre><code>fn main() {
+    let s = "  Привет, Мир  ";
+    println!("{}", s.trim());              // "Привет, Мир"
+    println!("{}", s.to_lowercase());      // "  привет, мир  "
+    println!("{}", s.to_uppercase());      // "  ПРИВЕТ, МИР  "
+    println!("{}", s.contains("Мир"));     // true
+    println!("{}", s.starts_with("  При"));// true
+    println!("{}", s.replace("Мир", "Rust"));
+    let parts: Vec<&str> = "a,b,c".split(',').collect();
+    println!("{parts:?}");                 // ["a", "b", "c"]
+    println!("{}", "a-b-c".replace('-', "+"));
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Метод</th><th>Что делает</th></tr>
+<tr><td><code>len()</code> / <code>is_empty()</code></td><td>байты / пуста ли</td></tr>
+<tr><td><code>chars()</code> / <code>bytes()</code></td><td>итераторы символов / байтов</td></tr>
+<tr><td><code>trim()</code> / <code>trim_start()</code> / <code>trim_end()</code></td><td>убрать пробелы по краям</td></tr>
+<tr><td><code>to_lowercase()</code> / <code>to_uppercase()</code></td><td>регистр (с учётом Unicode)</td></tr>
+<tr><td><code>contains()</code> / <code>starts_with()</code> / <code>ends_with()</code></td><td>поиск подстроки</td></tr>
+<tr><td><code>find()</code> / <code>rfind()</code></td><td>байтовый индекс подстроки (Option)</td></tr>
+<tr><td><code>replace()</code> / <code>replacen()</code></td><td>замена</td></tr>
+<tr><td><code>split()</code> / <code>split_whitespace()</code> / <code>lines()</code></td><td>разбиение</td></tr>
+<tr><td><code>push()</code> / <code>push_str()</code> / <code>insert()</code></td><td>добавление (String)</td></tr>
+<tr><td><code>parse::&lt;T&gt;()</code></td><td>строка в число/другой тип</td></tr>
+</table>
+</div>
+
+<h3>Преобразования</h3>
+
+<pre><code>fn main() {
+    let owned = String::from("текст");
+    let slice: &str = &owned;          // String → &str (deref coercion)
+    let back: String = slice.to_string(); // &str → String (копия в кучу)
+    let also = String::from(slice);
+    println!("{slice} {back} {also}");
+}</code></pre>
+
+<p><code>&String</code> автоматически приводится к <code>&str</code> там, где ожидается срез. Обратно — только явным копированием (<code>.to_string()</code>, <code>String::from</code>, <code>.to_owned()</code>), потому что нужно выделить кучу.</p>
+
+<h3>Ёмкость и длина</h3>
+
+<p><code>String</code> как и <code>Vec</code> имеет <code>len()</code> (сколько байт занято) и <code>capacity()</code> (сколько выделено). Рост амортизирован: при нехватке ёмкость удваивается. Если знаете размер заранее — <code>String::with_capacity(n)</code>, чтобы избежать перевыделений.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>String / &str</dt><dd>Владеющая строка в куче / строковый срез-вид.</dd>
+<dt>UTF-8</dt><dd>Кодировка переменной длины: ASCII 1 байт, кириллица 2, эмодзи 4.</dd>
+<dt>char</dt><dd>Unicode-скаляр (4 байта в памяти), не байт строки.</dd>
+<dt>grapheme</dt><dd>Визуальная «буква»; может состоять из нескольких char.</dd>
+<dt>capacity</dt><dd>Выделенная ёмкость буфера, ≥ len.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Создайте строку с кириллицей и эмодзи, выведите <code>.len()</code> и <code>.chars().count()</code>. Объясните разницу.</li>
+<li>Соберите строку из вектора слов через <code>.join(", ")</code> и через цикл с <code>push_str</code>.</li>
+<li>Разбейте строку по пробелам и посчитайте слова.</li>
+<li>Напишите функцию, переворачивающую строку по символам (подсказка: <code>.chars().rev().collect()</code>).</li>
+<li>Попробуйте <code>s[0]</code> на строке и прочитайте ошибку. Затем достаньте первый символ правильно.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

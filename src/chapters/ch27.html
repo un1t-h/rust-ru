@@ -1,0 +1,155 @@
+<article class="ch" id="ch27" data-part="Часть VI · Коллекции и организация кода" data-title="Модули и видимость">
+<div class="ch-meta"><span class="num">27</span><span>Часть VI · Коллекции и организация кода</span></div>
+<h2>Модули и видимость</h2>
+
+<p>Когда код перестаёт помещаться в один файл, его разбирают на <b>модули</b>. Модуль — пространство имён с контролем видимости: что открыто наружу, а что скрыто. Rust даёт ясную систему путей и уровней доступа, которая заменяет заголовочные файлы C и пакеты Java.</p>
+
+<h3>Иерархия: пакет → крейт → модуль</h3>
+
+<ul>
+<li><b>Пакет (package)</b> — то, что описано в <code>Cargo.toml</code>. Содержит один или несколько крейтов.</li>
+<li><b>Крейт (crate)</b> — единица компиляции: библиотека (<code>src/lib.rs</code>) или бинарник (<code>src/main.rs</code>).</li>
+<li><b>Модуль (module)</b> — пространство имён внутри крейта, объявляется через <code>mod</code>.</li>
+</ul>
+
+<h3>Объявление модуля</h3>
+
+<pre><code>mod front_of_house {
+    pub mod hosting {
+        pub fn add_to_waitlist() {}
+        fn seat_at_table() {}      // приватная
+    }
+    mod serving {
+        fn take_order() {}
+    }
+}
+
+fn main() {
+    front_of_house::hosting::add_to_waitlist();
+}</code></pre>
+
+<p>Вложенные модули образуют дерево. По умолчанию всё <b>приватно</b>: чтобы элемент был виден снаружи модуля, нужен <code>pub</code>. Причём <code>pub</code> должен быть на <b>каждом</b> уровне пути: и на модуле, и на функции.</p>
+
+<h3>Пути</h3>
+
+<pre><code>mod a { pub mod b { pub fn f() {} } }
+
+fn main() {
+    crate::a::b::f();   // абсолютный путь от корня крейта
+    self::a::b::f();    // от текущего модуля
+    a::b::f();          // относительный
+}
+
+mod child {
+    pub fn g() { super::a::b::f(); }  // super — родительский модуль
+}</code></pre>
+
+<ul>
+<li><code>crate::</code> — корень текущего крейта.</li>
+<li><code>super::</code> — родительский модуль (как <code>..</code> в файловой системе).</li>
+<li><code>self::</code> — текущий модуль.</li>
+<li><code>::имя</code> — внешний крейт (в edition 2018+ обычно просто <code>имя</code>).</li>
+</ul>
+
+<h3>use: короткие имена</h3>
+
+<pre><code>mod front_of_house { pub mod hosting { pub fn add_to_waitlist() {} } }
+
+use front_of_house::hosting;          // импортируем модуль
+use front_of_house::hosting::add_to_waitlist as add; // функцию с алиасом
+
+fn main() {
+    hosting::add_to_waitlist();
+    add();
+}</code></pre>
+
+<p><code>use</code> вводит имя в область видимости. Для функций обычно импортируют саму функцию, для структур и трейтов — тип. <code>as</code> даёт псевдоним (полезно при конфликте имён).</p>
+
+<div class="note"><b>Идиоматичный стиль.</b> Функции: <code>use crate::module::func;</code> и вызов <code>func()</code>. Типы и трейты: <code>use std::collections::HashMap;</code>. Не импортируйте всё глобом <code>use module::*;</code> — это засоряет пространство имён и мешает читать код (исключение — прелюдии и тесты).</div>
+
+<h3>pub use: реэкспорт</h3>
+
+<pre><code>mod internal { pub fn useful() {} }
+pub use internal::useful;   // теперь доступно как crate::useful
+
+fn main() { useful(); }</code></pre>
+
+<p><code>pub use</code> делает элемент частью публичного API, даже если он лежит в приватном модуле. Так строят удобный фасад библиотеки: внутри всё разложено по модулям, снаружи — плоский понятный API.</p>
+
+<h3>Уровни видимости</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Запись</th><th>Кто видит</th></tr>
+<tr><td>(без pub)</td><td>только текущий модуль и его потомки</td></tr>
+<tr><td><code>pub</code></td><td>все, кому виден сам модуль</td></tr>
+<tr><td><code>pub(crate)</code></td><td>весь текущий крейт</td></tr>
+<tr><td><code>pub(super)</code></td><td>родительский модуль</td></tr>
+<tr><td><code>pub(in crate::a)</code></td><td>модуль a и его потомки</td></tr>
+</table>
+</div>
+
+<p>Видимость структур и их полей независима: <code>pub struct</code> с приватными полями — тип виден, но поля нельзя читать/менять снаружи. Так делают инкапсуляцию: доступ через методы.</p>
+
+<pre><code>pub struct Counter { count: u32 }   // поле приватно
+impl Counter {
+    pub fn new() -> Self { Self { count: 0 } }
+    pub fn get(&self) -> u32 { self.count }
+    pub fn inc(&mut self) { self.count += 1; }
+}</code></pre>
+
+<h3>Модули в файлах</h3>
+
+<p>Инлайн-модули удобны для маленьких примеров. В реальном проекте модуль — отдельный файл:</p>
+
+<pre class="plain"><code>src/
+├── main.rs          // mod garden; use garden::...
+├── garden.rs        // pub mod vegetables; ...
+└── garden/
+    └── vegetables.rs</code></pre>
+
+<div class="filename">src/main.rs</div>
+<pre><code>mod garden;
+
+fn main() {
+    garden::hello();
+}</code></pre>
+
+<div class="filename">src/garden.rs</div>
+<pre><code>pub fn hello() {
+    println!("из модуля garden");
+}</code></pre>
+
+<p><code>mod garden;</code> в main.rs говорит компилятору искать <code>garden.rs</code> или <code>garden/mod.rs</code>. Старый стиль — <code>mod.rs</code> в каталоге; новый (рекомендуемый) — файл рядом с каталогом. Оба работают.</p>
+
+<h3>Библиотека и бинарник вместе</h3>
+
+<p>Пакет может содержать и <code>lib.rs</code>, и <code>main.rs</code>. Библиотека — переиспользуемое ядро, бинарник — тонкая обёртка:</p>
+
+<pre class="plain"><code>src/
+├── lib.rs       // pub mod ... — ядро
+└── main.rs      // use my_crate::... — CLI</code></pre>
+
+<p>Это идиома: логику выносят в библиотеку (её удобно тестировать и переиспользовать), а <code>main.rs</code> только разбирает аргументы и вызывает. Итоговый проект курса устроен именно так.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>module / mod</dt><dd>Пространство имён / его объявление.</dd>
+<dt>crate / package</dt><dd>Единица компиляции / то, что описано в Cargo.toml.</dd>
+<dt>pub / pub(crate)</dt><dd>Уровни видимости.</dd>
+<dt>use / pub use</dt><dd>Импорт имени / реэкспорт в публичный API.</dd>
+<dt>super / self / crate</dt><dd>Пути: родитель / текущий / корень.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Разбейте программу на два модуля в отдельных файлах и вызовите функцию из одного в другом.</li>
+<li>Сделайте структуру с приватным полем и публичными методами-геттерами.</li>
+<li>Используйте <code>pub(crate)</code> и объясните, чем он отличается от <code>pub</code>.</li>
+<li>Сделайте реэкспорт через <code>pub use</code> и вызовите функцию по короткому пути.</li>
+<li>Создайте пакет с lib.rs и main.rs, вынесите логику в библиотеку.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

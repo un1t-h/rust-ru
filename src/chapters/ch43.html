@@ -1,0 +1,138 @@
+<article class="ch" id="ch43" data-part="Часть IX · Низкий уровень и инструменты" data-title="Инструменты: clippy, rustfmt, miri, санитайзеры">
+<div class="ch-meta"><span class="num">43</span><span>Часть IX · Низкий уровень и инструменты</span></div>
+<h2>Инструменты: clippy, rustfmt, miri, санитайзеры</h2>
+
+<p>Экосистема Rust даёт инструменты, которые в C пришлось бы собирать по отдельности: линтер, форматировщик, детектор UB, санитайзеры, аудит уязвимостей. Они ставятся через rustup/cargo и работают из коробки. Привычка гонять их перед коммитом экономит часы отладки.</p>
+
+<h3>clippy: линтер</h3>
+
+<pre class="sh"><code>cargo clippy                 # проверить
+cargo clippy --fix           # автоисправить что можно
+cargo clippy -- -D warnings  # предупреждения = ошибки (для CI)
+cargo clippy --all-targets --all-features</code></pre>
+
+<p>Clippy содержит сотни линтов: неидиоматичный код, потенциальные баги, производительность, сложность. Категории:</p>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Категория</th><th>О чём</th><th>По умолчанию</th></tr>
+<tr><td><code>correctness</code></td><td>явные баги</td><td>deny</td></tr>
+<tr><td><code>suspicious</code></td><td>подозрительный код</td><td>warn</td></tr>
+<tr><td><code>style</code></td><td>стиль</td><td>warn</td></tr>
+<tr><td><code>complexity</code></td><td>излишняя сложность</td><td>warn</td></tr>
+<tr><td><code>perf</code></td><td>производительность</td><td>warn</td></tr>
+<tr><td><code>pedantic</code></td><td>придирчивый стиль</td><td>allow</td></tr>
+<tr><td><code>nursery</code></td><td>экспериментальные</td><td>allow</td></tr>
+</table>
+</div>
+
+<pre><code>#[allow(clippy::needless_range_loop)]
+fn f() { /* ... */ }
+
+#[warn(clippy::pedantic)]
+mod g { /* ... */ }</code></pre>
+
+<p>Уровни: <code>allow</code> (молчать), <code>warn</code> (предупредить), <code>deny</code> (ошибка), <code>forbid</code> (нельзя переопределить). Настраивают атрибутами или в <code>clippy.toml</code>.</p>
+
+<div class="tip"><b>Clippy — ваш второй учитель.</b> Он не просто ругается: объясняет, почему код неидиоматичен, и предлагает замену. Читайте сообщения — так учишься идиомам Rust быстрее, чем по книгам. Гоняйте <code>cargo clippy -- -D warnings</code> в CI.</div>
+
+<h3>rustfmt: форматирование</h3>
+
+<pre class="sh"><code>cargo fmt              # отформатировать
+cargo fmt --check      # проверить без изменений (для CI)
+rustfmt src/main.rs    # один файл</code></pre>
+
+<p>Единый стиль для всей экосистемы. Настройки — в <code>rustfmt.toml</code>:</p>
+
+<div class="filename">rustfmt.toml</div>
+<pre><code>edition = "2024"
+max_width = 100
+tab_spaces = 4
+use_small_heuristics = "Max"</code></pre>
+
+<p>Спорить о стиле больше не нужно: <code>cargo fmt</code> и точка. Настройте форматирование при сохранении в редакторе.</p>
+
+<h3>miri: детектор UB</h3>
+
+<pre class="sh"><code>rustup +nightly component add miri
+cargo +nightly miri test
+cargo +nightly miri run</code></pre>
+
+<p>Miri интерпретирует MIR и ловит undefined behavior в unsafe-коде: висячие указатели, нарушения алиасинга, неинициализированную память, выход за границы. Медленно, но незаменимо для unsafe (глава 38).</p>
+
+<h3>Санитайзеры</h3>
+
+<p>На nightly доступны санитайзеры LLVM через RUSTFLAGS:</p>
+
+<pre class="sh"><code># AddressSanitizer — ошибки памяти
+RUSTFLAGS="-Zsanitizer=address" cargo +nightly test --target aarch64-apple-darwin
+
+# ThreadSanitizer — гонки данных
+RUSTFLAGS="-Zsanitizer=thread" cargo +nightly test
+
+# UndefinedBehaviorSanitizer
+RUSTFLAGS="-Zsanitizer=undefined" cargo +nightly test</code></pre>
+
+<p>В безопасном Rust санитайзеры обычно молчат — ошибки памяти исключены типами. Они полезны для unsafe и FFI. Miri проще и не требует nightly-флагов линковки.</p>
+
+<h3>cargo audit: уязвимости</h3>
+
+<pre class="sh"><code>cargo install cargo-audit
+cargo audit            # проверить зависимости по RustSec Advisory Database</code></pre>
+
+<p>Сверяет ваши крейты с базой известных уязвимостей. Для продакшна — обязательно в CI. База пополняется сообществом (RustSec).</p>
+
+<h3>cargo deny: политики</h3>
+
+<pre class="sh"><code>cargo install cargo-deny
+cargo deny check       # лицензии, уязвимости, запреты, дубликаты</code></pre>
+
+<p>Проверяет: совместимость лицензий, наличие уязвимостей, запрещённые крейты, множественные версии одного крейта. Настраивается в <code>deny.toml</code>. Полезно для корпоративных политик и supply-chain безопасности.</p>
+
+<h3>Прочие инструменты</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Инструмент</th><th>Зачем</th></tr>
+<tr><td><code>cargo tree</code></td><td>дерево зависимостей</td></tr>
+<tr><td><code>cargo outdated</code></td><td>устаревшие зависимости</td></tr>
+<tr><td><code>cargo expand</code></td><td>развёртка макросов</td></tr>
+<tr><td><code>cargo bloat</code></td><td>что занимает место в бинарнике</td></tr>
+<tr><td><code>cargo flamegraph</code></td><td>профиль производительности</td></tr>
+<tr><td><code>cargo fuzz</code></td><td>фаззинг (libFuzzer)</td></tr>
+<tr><td><code>rust-analyzer</code></td><td>LSP для редактора</td></tr>
+<tr><td><code>cargo nextest</code></td><td>быстрый раннер тестов</td></tr>
+</table>
+</div>
+
+<h3>Минимальный CI-набор</h3>
+
+<pre class="sh"><code>cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo audit            # периодически
+cargo deny check       # для политик</code></pre>
+
+<div class="note"><b>Эти пять команд — культура Rust-проекта.</b> Форматирование, линтер, тесты, аудит уязвимостей, политики. Настройте их в CI с первого дня — и кодовая база останется здоровой. В C для этого понадобился бы зоопарк отдельных инструментов.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>clippy</dt><dd>Линтер с сотнями проверок идиоматичности и багов.</dd>
+<dt>rustfmt</dt><dd>Единый форматировщик кода.</dd>
+<dt>miri</dt><dd>Интерпретатор MIR, детектор UB.</dd>
+<dt>cargo audit / deny</dt><dd>Аудит уязвимостей / политики зависимостей.</dd>
+<dt>sanitizer</dt><dd>ASan/TSan/UBSan — динамические детекторы ошибок.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Запустите clippy на своём коде и исправьте хотя бы три предупреждения.</li>
+<li>Настройте rustfmt.toml и отформатируйте проект.</li>
+<li>Установите cargo-audit и проверьте зависимости.</li>
+<li>Запустите miri на unsafe-примере.</li>
+<li>Соберите CI-скрипт из пяти команд.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

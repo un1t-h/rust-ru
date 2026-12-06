@@ -1,0 +1,130 @@
+<article class="ch" id="ch33" data-part="Часть VII · Умные указатели" data-title="Deref, Drop и устройство умных указателей">
+<div class="ch-meta"><span class="num">33</span><span>Часть VII · Умные указатели</span></div>
+<h2>Deref, Drop и устройство умных указателей</h2>
+
+<p>Что делает умный указатель «умным»? Два трейта: <code>Deref</code> (ведёт себя как ссылка, поддерживает <code>*</code> и автоприведение) и <code>Drop</code> (освобождает ресурсы при уничтожении). Эта глава показывает, как написать свой умный указатель и как работают те, что в стандартной библиотеке.</p>
+
+<h3>Deref: оператор *</h3>
+
+<pre><code>use std::ops::Deref;
+
+struct MyBox&lt;T&gt;(T);
+
+impl&lt;T&gt; MyBox&lt;T&gt; {
+    fn new(x: T) -> Self { MyBox(x) }
+}
+
+impl&lt;T&gt; Deref for MyBox&lt;T&gt; {
+    type Target = T;
+    fn deref(&self) -> &T { &self.0 }
+}
+
+fn main() {
+    let b = MyBox::new(5);
+    assert_eq!(*b, 5);          // *b → *(b.deref())
+    println!("{}", *b + 1);     // 6
+}</code></pre>
+
+<p><code>*b</code> компилятор разворачивает в <code>*(b.deref())</code>. Реализовав <code>Deref</code>, вы даёте типу вести себя как ссылка на <code>Target</code>.</p>
+
+<h3>Deref coercion: автоприведение</h3>
+
+<p>Компилятор автоматически приводит ссылки по цепочке Deref, когда типы не совпадают:</p>
+
+<pre><code>fn hello(s: &str) { println!("{s}"); }
+
+fn main() {
+    let owned = String::from("привет");
+    hello(&owned);              // &String → &str автоматически
+
+    let v = vec![1, 2, 3];
+    let slice: &[i32] = &v;     // &Vec<i32> → &[i32]
+    println!("{slice:?}");
+}</code></pre>
+
+<p>Цепочки: <code>&Box&lt;String&gt;</code> → <code>&String</code> → <code>&str</code>. Именно поэтому функция, принимающая <code>&str</code>, работает со <code>String</code>, а принимающая <code>&[T]</code> — с <code>Vec</code>. Это удобно и не стоит ничего в рантайме.</p>
+
+<div class="note"><b>Deref coercion работает только для ссылок.</b> <code>&T</code> → <code>&U</code>, если T: Deref&lt;Target=U&gt;. Для владения (T → U) автоприведения нет. И не злоупотребляйте Deref для «наследования» — он предназначен для умных указателей, а не для эмуляции иерархии типов.</div>
+
+<h3>DerefMut</h3>
+
+<pre><code>use std::ops::{Deref, DerefMut};
+
+struct MyBox&lt;T&gt;(T);
+impl&lt;T&gt; Deref for MyBox&lt;T&gt; { type Target = T; fn deref(&self) -> &T { &self.0 } }
+impl&lt;T&gt; DerefMut for MyBox&lt;T&gt; { fn deref_mut(&mut self) -> &mut T { &mut self.0 } }
+
+fn main() {
+    let mut b = MyBox(5);
+    *b += 1;                    // через DerefMut
+    println!("{}", *b);         // 6
+}</code></pre>
+
+<h3>Drop: деструктор</h3>
+
+<p><code>Drop</code> вызывается, когда значение выходит из области видимости. Здесь освобождают ресурсы: память, файлы, сокеты, блокировки.</p>
+
+<pre><code>struct Resource { name: String }
+
+impl Drop for Resource {
+    fn drop(&mut self) {
+        println!("освобождаю {}", self.name);
+    }
+}
+
+fn main() {
+    let _a = Resource { name: String::from("файл") };
+    let _b = Resource { name: String::from("сокет") };
+    println!("конец main");
+}
+// вывод: конец main / освобождаю сокет / освобождаю файл</code></pre>
+
+<ul>
+<li>Порядок — обратный объявлению (как стек).</li>
+<li>Поля структуры уничтожаются в порядке объявления.</li>
+<li><code>std::mem::drop(x)</code> — явное досрочное уничтожение.</li>
+<li>Нельзя вызвать <code>x.drop()</code> вручную — компилятор запретит (двойное освобождение).</li>
+</ul>
+
+<h3>Как устроен Box</h3>
+
+<p>Box — это примерно: структура с указателем на кучу, реализация <code>Deref</code> (возвращает ссылку на данные) и <code>Drop</code> (освобождает кучу), плюс компиляторная магия для размещения. Rc добавляет счётчик ссылок, RefCell — счётчик заимствований. Все они — обычные структуры с Deref и Drop.</p>
+
+<pre><code>use std::ops::Deref;
+
+struct HeapBox&lt;T&gt; { ptr: *mut T }   // упрощённо; настоящий Box безопасен
+
+impl&lt;T&gt; Deref for HeapBox&lt;T&gt; {
+    type Target = T;
+    fn deref(&self) -> &T { unsafe { &*self.ptr } }
+}
+// Drop освободил бы ptr через unsafe — опущено для краткости</code></pre>
+
+<p>Настоящий Box делает это безопасно внутри стандартной библиотеки; сырой указатель здесь — только чтобы показать идею. Unsafe — глава 38.</p>
+
+<h3>Drop и владение</h3>
+
+<p>Drop вызывается ровно один раз для каждого владельца. Перемещение не вызывает Drop (владение просто переходит). Частичное перемещение структуры означает, что оставшиеся поля уничтожатся отдельно.</p>
+
+<div class="warn"><b>Drop-порядок важен для зависимостей.</b> Если поле A использует поле B, объявите B раньше A — тогда A уничтожится первым (обратный порядок), пока B ещё жив. Иначе получите use-after-free внутри деструктора. Компилятор помогает, но порядок полей — ваша ответственность.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Deref / DerefMut</dt><dd>Трейты оператора * и автоприведения ссылок.</dd>
+<dt>deref coercion</dt><dd>Автоприведение &T → &U по цепочке Deref.</dd>
+<dt>Drop</dt><dd>Деструктор, вызывается при выходе владельца.</dd>
+<dt>smart pointer</dt><dd>Структура с Deref (+Drop), владеющая данными.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите свой <code>MyBox&lt;T&gt;</code> с Deref и проверьте <code>*</code>.</li>
+<li>Добавьте DerefMut и измените значение через <code>*</code>.</li>
+<li>Реализуйте Drop, печатающий сообщение, и проверьте обратный порядок.</li>
+<li>Покажите deref coercion: передайте <code>&String</code> в функцию, ждущую <code>&str</code>.</li>
+<li>Объясните, почему <code>x.drop()</code> нельзя вызвать вручную.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

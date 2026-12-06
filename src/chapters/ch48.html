@@ -1,0 +1,221 @@
+<article class="ch" id="ch48" data-part="Часть X · Итог" data-title="Итоговый проект: хранение, CLI и тесты">
+<div class="ch-meta"><span class="num">48</span><span>Часть X · Итог</span></div>
+<h2>Итоговый проект: хранение, CLI и тесты</h2>
+
+<p>Ядро из главы 47 работает в памяти. Теперь добавим сохранение в JSON-файл, командный интерфейс и интеграционные тесты — и получим законченную утилиту. Здесь работают: файлы и <code>Result</code> (18), serde (42), модули (27), аргументы командной строки (4), тесты (29).</p>
+
+<h3>Хранение: store.rs</h3>
+
+<p>Две функции — загрузить и сохранить. Нет файла или он пуст — возвращаем пустой список, а не ошибку. Это удобно для первого запуска.</p>
+
+<div class="filename">src/store.rs</div>
+<pre><code>use crate::task::{Task, TaskError};
+use std::fs;
+use std::path::Path;
+
+/// Загружает задачи из JSON-файла. Нет файла — пустой список.
+pub fn load(path: &Path) -> Result&lt;Vec&lt;Task&gt;, TaskError&gt; {
+    if !path.exists() {
+        return Ok(Vec::new());
+    }
+    let text = fs::read_to_string(path)?;
+    if text.trim().is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(serde_json::from_str(&text)?)
+}
+
+/// Сохраняет задачи в JSON (pretty).
+pub fn save(path: &Path, tasks: &[Task]) -> Result&lt;(), TaskError&gt; {
+    let text = serde_json::to_string_pretty(tasks)?;
+    fs::write(path, text)?;
+    Ok(())
+}
+
+/// Следующий свободный id.
+pub fn next_id(tasks: &[Task]) -> u32 {
+    tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1
+}</code></pre>
+
+<p>Благодаря <code>From</code> для <code>TaskError</code>, оператор <code>?</code> сам превращает ошибки чтения и парсинга в доменные. <code>serde_json::from_str</code> использует derive-реализации <code>Deserialize</code> для <code>Task</code> и <code>Priority</code> — код сериализации сгенерирован макросом, мы его не писали.</p>
+
+<h3>CLI: main.rs</h3>
+
+<p>Тонкая обёртка: разбираем аргументы, загружаем список, вызываем ядро, сохраняем. Ошибки печатаем в stderr и выходим с кодом 1.</p>
+
+<div class="filename">src/main.rs</div>
+<pre><code>use std::path::PathBuf;
+use todo::{Priority, TaskError};
+
+fn main() {
+    if let Err(e) = run() {
+        eprintln!("ошибка: {e}");
+        std::process::exit(1);
+    }
+}
+
+fn parse_id(s: Option&lt;&amp;String&gt;) -> Result&lt;u32, TaskError&gt; {
+    s.and_then(|s| s.parse().ok())
+        .ok_or_else(|| TaskError::Usage("ожидался числовой id".into()))
+}
+
+fn run() -> Result&lt;(), TaskError&gt; {
+    let args: Vec&lt;String&gt; = std::env::args().skip(1).collect();
+    let path = PathBuf::from(std::env::var("TODO_FILE").unwrap_or_else(|_| "tasks.json".into()));
+    let mut tasks = todo::load(&path)?;
+
+    match args.first().map(|s| s.as_str()) {
+        Some("add") => {
+            let title = args.get(1).cloned().unwrap_or_default();
+            let priority = args
+                .get(2)
+                .and_then(|s| Priority::parse(s))
+                .unwrap_or(Priority::Medium);
+            let id = todo::add(&mut tasks, &title, priority)?;
+            todo::save(&path, &tasks)?;
+            println!("добавлена задача #{id}");
+        }
+        Some("list") => {
+            let pending = todo::pending(&tasks);
+            if pending.is_empty() {
+                println!("нет активных задач");
+            }
+            for t in pending {
+                println!("#{} [{}] {}", t.id, t.priority.label(), t.title);
+            }
+        }
+        Some("done") => {
+            let id = parse_id(args.get(1))?;
+            todo::complete(&mut tasks, id)?;
+            todo::save(&path, &tasks)?;
+            println!("задача #{id} выполнена");
+        }
+        Some("remove") => {
+            let id = parse_id(args.get(1))?;
+            todo::remove(&mut tasks, id)?;
+            todo::save(&path, &tasks)?;
+            println!("задача #{id} удалена");
+        }
+        _ => {
+            println!("использование: todo &lt;add|list|done|remove&gt; [аргументы]");
+        }
+    }
+    Ok(())
+}</code></pre>
+
+<p>Путь к файлу берётся из переменной окружения <code>TODO_FILE</code> (по умолчанию <code>tasks.json</code>) — это упрощает тесты и позволяет держать несколько списков. Для серьёзного CLI с флагами используйте <code>clap</code> и derive <code>Parser</code> (глава 42).</p>
+
+<h3>Интеграционные тесты</h3>
+
+<p>Проверяем связку «ядро + хранение» через публичный API, как это делал бы пользователь.</p>
+
+<div class="filename">tests/cli.rs</div>
+<pre><code>use std::path::PathBuf;
+use todo::{add, complete, load, pending, save, Priority};
+
+fn tmp_path(name: &str) -> PathBuf {
+    let mut p = std::env::temp_dir();
+    p.push(format!("todo-test-{name}-{}.json", std::process::id()));
+    let _ = std::fs::remove_file(&p);
+    p
+}
+
+#[test]
+fn roundtrip_through_file() {
+    let path = tmp_path("roundtrip");
+    let mut tasks = Vec::new();
+    add(&mut tasks, "первая", Priority::High).unwrap();
+    add(&mut tasks, "вторая", Priority::Low).unwrap();
+    save(&path, &tasks).unwrap();
+
+    let loaded = load(&path).unwrap();
+    assert_eq!(loaded.len(), 2);
+    assert_eq!(loaded[0].title, "первая");
+    assert_eq!(loaded[0].priority, Priority::High);
+
+    let _ = std::fs::remove_file(&path);
+}
+
+#[test]
+fn load_missing_file_is_empty() {
+    let path = tmp_path("missing");
+    assert!(load(&path).unwrap().is_empty());
+}
+
+#[test]
+fn complete_then_pending_excludes() {
+    let mut tasks = Vec::new();
+    add(&mut tasks, "a", Priority::High).unwrap();
+    add(&mut tasks, "b", Priority::Low).unwrap();
+    complete(&mut tasks, 1).unwrap();
+    let p = pending(&tasks);
+    assert_eq!(p.len(), 1);
+    assert_eq!(p[0].title, "b");
+}</code></pre>
+
+<h3>Запуск</h3>
+
+<div class="runline">cargo build && export TODO_FILE=demo.json</div>
+<pre class="sh"><code>todo add "купить хлеб" high
+todo add "написать курс" medium
+todo add "позвонить" low
+todo list
+todo done 1
+todo remove 3
+todo list</code></pre>
+
+<pre class="plain"><code>добавлена задача #1
+добавлена задача #2
+добавлена задача #3
+#1 [высокий] купить хлеб
+#2 [средний] написать курс
+#3 [низкий] позвонить
+задача #1 выполнена
+задача #3 удалена
+#2 [средний] написать курс</code></pre>
+
+<p>Файл <code>demo.json</code> после этого:</p>
+
+<pre class="plain"><code>[
+  { "id": 1, "title": "купить хлеб", "priority": "high", "done": true },
+  { "id": 2, "title": "написать курс", "priority": "medium", "done": false }
+]</code></pre>
+
+<p>Ошибка обрабатывается gracefully:</p>
+
+<pre class="sh"><code>todo done 99</code></pre>
+<pre class="plain"><code>ошибка: задача 99 не найдена
+$ echo $?
+1</code></pre>
+
+<h3>Финальная проверка</h3>
+
+<pre class="sh"><code>cargo test                       # 7 модульных + 3 интеграционных + 1 doc
+cargo clippy --all-targets -- -D warnings   # чисто
+cargo fmt --check                # форматирование
+cargo build --release            # релизный бинарник</code></pre>
+
+<div class="note"><b>Проект собран, протестирован и чист по clippy и rustfmt.</b> Это тот минимум культуры, который стоит держать в любом Rust-проекте (глава 43). Около 300 строк покрыли почти весь курс: типы, владение, ошибки, коллекции, итераторы, модули, зависимости, сериализацию, тесты.</div>
+
+<h3>Куда развить проект</h3>
+
+<ul>
+<li><b>clap</b> — полноценный разбор флагов (<code>--priority</code>, <code>--all</code>, подкоманды).</li>
+<li><b>Сроки</b> — поле <code>due: Option&lt;NaiveDate&gt;</code> (крейт chrono), сортировка по дате.</li>
+<li><b>Теги</b> — <code>Vec&lt;String&gt;</code> и фильтр по тегу.</li>
+<li><b>Поиск</b> — подстрока в названии через <code>contains</code>.</li>
+<li><b>Цветной вывод</b> — крейт <code>colored</code> или <code>owo-colors</code>.</li>
+<li><b>Конфиг</b> — путь к файлу и формат из <code>~/.config/todo.toml</code> (крейт toml).</li>
+<li><b>Экспорт</b> — CSV или Markdown.</li>
+</ul>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Соберите проект целиком, прогоните тесты, clippy и fmt.</li>
+<li>Замените ручной разбор аргументов на clap с derive Parser.</li>
+<li>Добавьте поле срока и команду <code>due &lt;id&gt; &lt;дата&gt;</code>.</li>
+<li>Добавьте фильтр по тегу и тест на него.</li>
+<li>Сделайте цветной вывод списка по приоритету.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

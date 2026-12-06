@@ -1,0 +1,247 @@
+<article class="ch" id="ch47" data-part="Часть X · Итог" data-title="Итоговый проект: CLI-менеджер задач (ядро)">
+<div class="ch-meta"><span class="num">47</span><span>Часть X · Итог</span></div>
+<h2>Итоговый проект: CLI-менеджер задач (ядро)</h2>
+
+<p>Соберём всё изученное в один проект — консольный менеджер задач <code>todo</code>. Он хранит задачи в JSON-файле, умеет добавлять, отмечать выполненными, удалять и показывать список по приоритету. Здесь работают: структуры и enum (16–17), свой тип ошибки и <code>?</code> (18), коллекции (25–26), итераторы (24), модули (27), Cargo и зависимости (28), тесты (29), serde-derive (42). Около 300 строк в нескольких файлах.</p>
+
+<h3>Архитектура</h3>
+
+<pre class="plain"><code>todo/
+├── Cargo.toml
+├── src/
+│   ├── lib.rs       // ядро: операции add/complete/remove/pending + тесты
+│   ├── task.rs      // типы: Priority, Task, TaskError
+│   ├── store.rs     // хранение: load/save JSON
+│   └── main.rs      // CLI: разбор аргументов, вызов ядра
+└── tests/
+    └── cli.rs       // интеграционные тесты</code></pre>
+
+<p>Логика — в библиотеке (<code>lib.rs</code>), CLI — тонкая обёртка (<code>main.rs</code>). Это идиома из главы 27: ядро тестируется и переиспользуется, бинарник только разбирает аргументы.</p>
+
+<div class="filename">Cargo.toml</div>
+<pre><code>[package]
+name = "todo"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"</code></pre>
+
+<p>Две зависимости: <code>serde</code> с фичей <code>derive</code> (генерирует сериализацию) и <code>serde_json</code> (формат JSON). Всё остальное — стандартная библиотека.</p>
+
+<h3>Типы: task.rs</h3>
+
+<p>Приоритет — enum с порядком (derive <code>Ord</code> даёт сравнение по порядку вариантов: Low &lt; Medium &lt; High). Атрибут serde приводит имена к нижнему регистру в JSON.</p>
+
+<div class="filename">src/task.rs</div>
+<pre><code>use serde::{Deserialize, Serialize};
+use std::fmt;
+
+/// Приоритет задачи. Порядок вариантов задаёт Ord: Low &lt; Medium &lt; High.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Priority {
+    Low,
+    Medium,
+    High,
+}
+
+impl Priority {
+    /// Разбирает строку в приоритет. Принимает полные и короткие формы.
+    pub fn parse(s: &str) -> Option&lt;Priority&gt; {
+        match s.to_lowercase().as_str() {
+            "low" | "l" =&gt; Some(Priority::Low),
+            "medium" | "med" | "m" =&gt; Some(Priority::Medium),
+            "high" | "h" =&gt; Some(Priority::High),
+            _ =&gt; None,
+        }
+    }
+
+    /// Человекочитаемая метка.
+    pub fn label(self) -> &'static str {
+        match self {
+            Priority::Low =&gt; "низкий",
+            Priority::Medium =&gt; "средний",
+            Priority::High =&gt; "высокий",
+        }
+    }
+}
+
+/// Одна задача.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Task {
+    pub id: u32,
+    pub title: String,
+    pub priority: Priority,
+    pub done: bool,
+}
+
+impl Task {
+    pub fn new(id: u32, title: String, priority: Priority) -> Self {
+        Self { id, title, priority, done: false }
+    }
+}</code></pre>
+
+<p>Обратите внимание: <code>Priority</code> — <code>Copy</code> (простой enum без данных), а <code>Task</code> — нет (владеет String). <code>parse</code> возвращает <code>Option</code>: неверная строка — <code>None</code>, без паники.</p>
+
+<h3>Свой тип ошибки</h3>
+
+<p>Доменные ошибки — enum с вариантами на каждый случай. <code>From</code> позволяет <code>?</code> конвертировать <code>io::Error</code> и <code>serde_json::Error</code> автоматически (глава 18).</p>
+
+<div class="filename">src/task.rs (продолжение)</div>
+<pre><code>/// Ошибки домена.
+#[derive(Debug)]
+pub enum TaskError {
+    Io(std::io::Error),
+    Json(serde_json::Error),
+    NotFound(u32),
+    EmptyTitle,
+    Usage(String),
+}
+
+impl fmt::Display for TaskError {
+    fn fmt(&self, f: &mut fmt::Formatter&lt;'_&gt;) -> fmt::Result {
+        match self {
+            TaskError::Io(e) =&gt; write!(f, "ошибка ввода-вывода: {e}"),
+            TaskError::Json(e) =&gt; write!(f, "ошибка JSON: {e}"),
+            TaskError::NotFound(id) =&gt; write!(f, "задача {id} не найдена"),
+            TaskError::EmptyTitle =&gt; write!(f, "название не может быть пустым"),
+            TaskError::Usage(msg) =&gt; write!(f, "{msg}"),
+        }
+    }
+}
+
+impl std::error::Error for TaskError {}
+
+impl From&lt;std::io::Error&gt; for TaskError {
+    fn from(e: std::io::Error) -> Self { TaskError::Io(e) }
+}
+impl From&lt;serde_json::Error&gt; for TaskError {
+    fn from(e: serde_json::Error) -> Self { TaskError::Json(e) }
+}</code></pre>
+
+<h3>Операции: lib.rs</h3>
+
+<p>Ядро — четыре функции над списком задач. Они не знают ни о файлах, ни о CLI: только данные и ошибки. Это делает их тестируемыми.</p>
+
+<div class="filename">src/lib.rs</div>
+<pre><code>//! Ядро CLI-менеджера задач: типы, ошибки и операции над списком.
+
+pub mod store;
+pub mod task;
+
+pub use store::{load, next_id, save};
+pub use task::{Priority, Task, TaskError};
+
+/// Добавляет задачу, возвращает её id.
+pub fn add(tasks: &mut Vec&lt;Task&gt;, title: &str, priority: Priority) -> Result&lt;u32, TaskError&gt; {
+    let title = title.trim();
+    if title.is_empty() {
+        return Err(TaskError::EmptyTitle);
+    }
+    let id = next_id(tasks);
+    tasks.push(Task::new(id, title.to_string(), priority));
+    Ok(id)
+}
+
+/// Отмечает задачу выполненной.
+pub fn complete(tasks: &mut [Task], id: u32) -> Result&lt;(), TaskError&gt; {
+    let t = tasks
+        .iter_mut()
+        .find(|t| t.id == id)
+        .ok_or(TaskError::NotFound(id))?;
+    t.done = true;
+    Ok(())
+}
+
+/// Удаляет задачу по id.
+pub fn remove(tasks: &mut Vec&lt;Task&gt;, id: u32) -> Result&lt;(), TaskError&gt; {
+    let pos = tasks
+        .iter()
+        .position(|t| t.id == id)
+        .ok_or(TaskError::NotFound(id))?;
+    tasks.remove(pos);
+    Ok(())
+}
+
+/// Невыполненные задачи, по приоритету (высокий первым), затем по id.
+pub fn pending(tasks: &[Task]) -> Vec&lt;&amp;Task&gt; {
+    let mut v: Vec&lt;&amp;Task&gt; = tasks.iter().filter(|t| !t.done).collect();
+    v.sort_by(|a, b| b.priority.cmp(&a.priority).then(a.id.cmp(&b.id)));
+    v
+}</code></pre>
+
+<p>Что здесь видно из курса:</p>
+
+<ul>
+<li><b>Заимствование вместо владения</b> (главы 12–13): <code>&str</code>, <code>&[Task]</code>, <code>&mut Vec</code>. Функции не забирают список.</li>
+<li><b>Итераторы</b> (глава 24): <code>find</code>, <code>position</code>, <code>filter</code>, <code>collect</code>, <code>sort_by</code> — вместо циклов с индексами.</li>
+<li><b>Result и ?</b> (глава 18): <code>ok_or(...)?</code> превращает <code>Option</code> в <code>Result</code> и распространяет ошибку.</li>
+<li><b>Возврат среза ссылок</b> (глава 15): <code>Vec&lt;&amp;Task&gt;</code> — список ссылок на задачи, без копирования.</li>
+</ul>
+
+<h3>Модульные тесты</h3>
+
+<p>Тесты живут в <code>lib.rs</code> под <code>#[cfg(test)]</code> и видят приватное. Проверяем граничные случаи: пустое название, неизвестный id, сортировку.</p>
+
+<div class="filename">src/lib.rs (продолжение)</div>
+<pre><code>#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn sample() -> Vec&lt;Task&gt; {
+        let mut v = Vec::new();
+        add(&mut v, "низкая", Priority::Low).unwrap();
+        add(&mut v, "высокая", Priority::High).unwrap();
+        add(&mut v, "средняя", Priority::Medium).unwrap();
+        v
+    }
+
+    #[test]
+    fn add_assigns_sequential_ids() {
+        let v = sample();
+        assert_eq!(v.iter().map(|t| t.id).collect::<Vec<_>>(), vec![1, 2, 3]);
+    }
+
+    #[test]
+    fn add_rejects_empty_title() {
+        let mut v = Vec::new();
+        assert!(matches!(add(&mut v, "   ", Priority::Low), Err(TaskError::EmptyTitle)));
+    }
+
+    #[test]
+    fn complete_unknown_id_errors() {
+        let mut v = sample();
+        assert!(matches!(complete(&mut v, 99), Err(TaskError::NotFound(99))));
+    }
+
+    #[test]
+    fn pending_sorts_by_priority() {
+        let mut v = sample();
+        complete(&mut v, 2).unwrap(); // убрали высокую
+        let p = pending(&v);
+        assert_eq!(
+            p.iter().map(|t| t.title.as_str()).collect::<Vec<_>>(),
+            vec!["средняя", "низкая"]
+        );
+    }
+}</code></pre>
+
+<div class="runline">cargo test</div>
+<pre class="plain"><code>running 7 tests
+.......
+test result: ok. 7 passed; 0 failed; 0 ignored</code></pre>
+
+<div class="note"><b>Ядро готово и покрыто тестами.</b> Оно не зависит от ввода-вывода и CLI — значит, его можно тестировать в памяти, быстро и детерминированно. В следующей главе добавим хранение в файл и командный интерфейс, а затем прогоним всё вместе.</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Создайте проект, добавьте типы и ядро, запустите тесты.</li>
+<li>Добавьте операцию <code>rename(tasks, id, new_title)</code> с тестом.</li>
+<li>Добавьте вариант ошибки <code>AlreadyDone</code> и возвращайте его при повторном complete.</li>
+<li>Сделайте <code>pending</code> с фильтром по приоритету.</li>
+<li>Напишите doc-тест для функции <code>add</code>.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

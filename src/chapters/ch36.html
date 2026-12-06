@@ -1,0 +1,134 @@
+<article class="ch" id="ch36" data-part="Часть VIII · Многопоточность и async" data-title="Атомарность и порядки памяти">
+<div class="ch-meta"><span class="num">36</span><span>Часть VIII · Многопоточность и async</span></div>
+<h2>Атомарность и порядки памяти</h2>
+
+<p>Для простых разделяемых значений (счётчик, флаг) блокировка избыточна. <b>Атомарные операции</b> выполняются неделимо на уровне процессора, без Mutex. Но у них есть тонкость: <b>порядок памяти</b> (memory ordering) — правила, по которым другие потоки видят ваши записи. Эта глава даёт практический минимум.</p>
+
+<h3>Атомарные типы</h3>
+
+<pre><code>use std::sync::atomic::{AtomicUsize, AtomicBool, Ordering};
+
+fn main() {
+    let counter = AtomicUsize::new(0);
+    counter.fetch_add(1, Ordering::Relaxed);
+    counter.fetch_add(1, Ordering::Relaxed);
+    println!("{}", counter.load(Ordering::Relaxed)); // 2
+
+    let flag = AtomicBool::new(false);
+    flag.store(true, Ordering::Release);
+    println!("{}", flag.load(Ordering::Acquire)); // true
+}</code></pre>
+
+<p>Есть <code>AtomicBool</code>, <code>AtomicIsize</code>, <code>AtomicUsize</code>, <code>AtomicI32</code>, <code>AtomicU64</code> и другие. Операции: <code>load</code>, <code>store</code>, <code>swap</code>, <code>fetch_add/sub/and/or</code>, <code>compare_exchange</code>.</p>
+
+<h3>Атомарный счётчик между потоками</h3>
+
+<pre><code>use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let counter = Arc::new(AtomicUsize::new(0));
+    let mut handles = vec![];
+    for _ in 0..10 {
+        let c = Arc::clone(&counter);
+        handles.push(thread::spawn(move || {
+            for _ in 0..1000 { c.fetch_add(1, Ordering::Relaxed); }
+        }));
+    }
+    for h in handles { h.join().unwrap(); }
+    println!("{}", counter.load(Ordering::Relaxed)); // 10000
+}</code></pre>
+
+<p>Быстрее, чем <code>Arc&lt;Mutex&lt;usize&gt;&gt;</code>: нет блокировки, нет системных вызовов. Для простого счётчика — правильный выбор.</p>
+
+<h3>Порядки памяти</h3>
+
+<p>Процессор и компилятор могут переставлять операции. Ordering говорит, какие гарантии вам нужны:</p>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Ordering</th><th>Гарантия</th><th>Когда</th></tr>
+<tr><td><code>Relaxed</code></td><td>только атомарность самой операции</td><td>счётчики, статистика</td></tr>
+<tr><td><code>Acquire</code></td><td>чтение: вижу всё, что записано до Release</td><td>чтение флага/данных</td></tr>
+<tr><td><code>Release</code></td><td>запись: всё до неё видно тому, кто Acquire</td><td>публикация данных</td></tr>
+<tr><td><code>AcqRel</code></td><td>и Acquire, и Release</td><td>read-modify-write</td></tr>
+<tr><td><code>SeqCst</code></td><td>единый глобальный порядок</td><td>по умолчанию, когда не уверены</td></tr>
+</table>
+</div>
+
+<p>Пара <b>Release–Acquire</b> создаёт отношение happens-before: если поток A записал данные, а потом флаг с Release, то поток B, прочитав флаг с Acquire, увидит и данные. Это основа публикации без блокировок.</p>
+
+<pre><code>use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let ready = Arc::new(AtomicBool::new(false));
+    let data = Arc::new(std::sync::Mutex::new(0));
+    let r = Arc::clone(&ready);
+    let d = Arc::clone(&data);
+    let producer = thread::spawn(move || {
+        *d.lock().unwrap() = 42;       // записали данные
+        r.store(true, Ordering::Release); // опубликовали флаг
+    });
+    let r2 = Arc::clone(&ready);
+    let d2 = Arc::clone(&data);
+    let consumer = thread::spawn(move || {
+        while !r2.load(Ordering::Acquire) { std::hint::spin_loop(); }
+        println!("{}", *d2.lock().unwrap()); // 42
+    });
+    producer.join().unwrap();
+    consumer.join().unwrap();
+}</code></pre>
+
+<div class="tip"><b>Практическое правило.</b> Для счётчиков и статистики — <code>Relaxed</code>. Для флагов готовности и публикации — <code>Release</code>/<code>Acquire</code>. Если сомневаетесь — <code>SeqCst</code>: он самый строгий и безопасный, чуть медленнее. Не используйте Relaxed там, где нужна синхронизация данных: это тонкий баг.</div>
+
+<h3>compare_exchange: основа lock-free</h3>
+
+<pre><code>use std::sync::atomic::{AtomicUsize, Ordering};
+
+fn main() {
+    let x = AtomicUsize::new(5);
+    // если x == 5, заменить на 10
+    let result = x.compare_exchange(5, 10, Ordering::AcqRel, Ordering::Acquire);
+    println!("{result:?}");          // Ok(5)
+    println!("{}", x.load(Ordering::Relaxed)); // 10
+}</code></pre>
+
+<p><code>compare_exchange(expected, new, ...)</code> атомарно: «если текущее значение равно expected, замени на new». Возвращает Ok(старое) при успехе или Err(текущее) при неудаче. Это фундамент алгоритмов без блокировок (CAS-циклы).</p>
+
+<h3>Атомарность против Mutex</h3>
+
+<ul>
+<li><b>Атомарные</b> — одно значение фиксированного размера, простые операции. Быстро, без блокировок.</li>
+<li><b>Mutex</b> — произвольные данные, составные операции (прочитать-изменить-записать несколько полей). Медленнее, но универсальнее.</li>
+</ul>
+
+<div class="warn"><b>Атомарность не делает составную операцию атомарной.</b> <code>load</code> потом <code>store</code> — две операции, между ними может вклиниться другой поток. Для «прочитать-изменить-записать» используйте <code>fetch_*</code> или <code>compare_exchange</code>, а не отдельные load/store.</div>
+
+<h3>False sharing</h3>
+
+<p>Атомарные переменные в одной кэш-линии (64 байта) заставляют ядра постоянно перекидывать линию друг другу, даже если переменные независимы. Это замедляет. Для горячих счётчиков разносите их по разным линиям (выравнивание, padding) или используйте per-thread аккумуляторы.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>atomic</dt><dd>Неделимая операция над значением.</dd>
+<dt>Ordering</dt><dd>Гарантии видимости: Relaxed/Acquire/Release/SeqCst.</dd>
+<dt>happens-before</dt><dd>Отношение порядка, связывающее Release и Acquire.</dd>
+<dt>CAS</dt><dd>compare-and-swap, compare_exchange.</dd>
+<dt>false sharing</dt><dd>Замедление из-за общей кэш-линии.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Сделайте атомарный счётчик, увеличьте его из 10 потоков по 1000 раз.</li>
+<li>Опубликуйте данные через флаг Release/Acquire.</li>
+<li>Используйте compare_exchange для замены значения.</li>
+<li>Объясните, почему load+store не атомарны вместе.</li>
+<li>Сравните скорость AtomicUsize и Arc&lt;Mutex&lt;usize&gt;&gt; на большом числе инкрементов.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

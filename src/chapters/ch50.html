@@ -1,0 +1,109 @@
+<article class="ch" id="ch50" data-part="Часть X · Итог" data-title="Куда двигаться дальше">
+<div class="ch-meta"><span class="num">50</span><span>Часть X · Итог</span></div>
+<h2>Куда двигаться дальше</h2>
+
+<p>Вы прошли путь от «что такое владение» до собранного, протестированного проекта. Это фундамент. Дальше — практика и специализация. Rust огромен, и никто не знает его весь; важно выбрать направление и углубляться в него, опираясь на базу.</p>
+
+<h3>Направления</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Направление</th><th>Что учить</th><th>Крейты</th></tr>
+<tr><td>CLI-утилиты</td><td>clap, ошибки, кросс-компиляция</td><td>clap, anyhow, indicatif, colored</td></tr>
+<tr><td>Сеть и сервисы</td><td>async, HTTP, БД</td><td>tokio, axum, reqwest, sqlx, tonic</td></tr>
+<tr><td>Embedded</td><td>no_std, HAL, прерывания</td><td>embedded-hal, cortex-m, Embassy, RTIC, defmt</td></tr>
+<tr><td>Системное</td><td>unsafe, FFI, ОС</td><td>libc, nix, windows-rs, miri</td></tr>
+<tr><td>Параллелизм</td><td>data parallelism, lock-free</td><td>rayon, crossbeam, parking_lot</td></tr>
+<tr><td>Безопасность</td><td>криптография, фаззинг, аудит</td><td>ring, rustls, subtle, zeroize, cargo-fuzz</td></tr>
+<tr><td>WebAssembly</td><td>wasm, браузер/edge</td><td>wasm-bindgen, wasm-pack, leptos</td></tr>
+<tr><td>GameDev</td><td>ECS, графика</td><td>bevy, wgpu, macroquad</td></tr>
+</table>
+</div>
+
+<h3>Официальные материалы</h3>
+
+<div class="terms">
+<div class="h">Что читать</div>
+<dl>
+<dt>doc.rust-lang.org/book</dt><dd>The Rust Programming Language — каноническая книга, бесплатно. Перечитайте главы про владение и трейты после этого курса.</dd>
+<dt>doc.rust-lang.org/rust-by-example</dt><dd>Rust by Example — короткие runnable-примеры по темам.</dd>
+<dt>doc.rust-lang.org/std</dt><dd>Документация стандартной библиотеки. Ваш главный справочник.</dd>
+<dt>doc.rust-lang.org/reference</dt><dd>Reference — формальное описание языка.</dd>
+<dt>doc.rust-lang.org/nomicon</dt><dd>Rustonomicon — тёмная магия unsafe. После главы 38.</dd>
+<dt>rust-lang.github.io/async-book</dt><dd>Asynchronous Programming in Rust — async/await изнутри.</dd>
+<dt>docs.rust-embedded.org/book</dt><dd>The Embedded Rust Book — микроконтроллеры.</dd>
+<dt>rust-lang.github.io/api-guidelines</dt><dd>API Guidelines — соглашения для библиотек.</dd>
+</dl>
+</div>
+
+<h3>Практика</h3>
+
+<ul>
+<li><b>Rustlings</b> (github.com/rust-lang/rustlings) — маленькие упражнения с проверкой. Отличный способ закрепить синтаксис.</li>
+<li><b>Exercism</b> (exercism.org/tracks/rust) — задачи с менторским ревью.</li>
+<li><b>Advent of Code</b> — алгоритмические задачи, решайте на Rust.</li>
+<li><b>CodeCrafters</b> — «собери свой Redis/Git/Docker» на Rust.</li>
+<li><b>Пет-проект</b> — доведите todo из глав 47–48 до чего-то, чем пользуетесь сами.</li>
+</ul>
+
+<h3>Русскоязычное сообщество</h3>
+
+<ul>
+<li><b>rust-lang.ru</b> — русскоязычный сайт сообщества, переводы.</li>
+<li><b>Telegram</b> — чаты @rust_ru, @rustlang_ru, тематические по embedded и async.</li>
+<li><b>Habr</b> — хаб «Rust», статьи и переводы.</li>
+<li><b>YouTube</b> — доклады с RustCon Russia и митапов.</li>
+</ul>
+
+<h3>Англоязычное сообщество</h3>
+
+<ul>
+<li><b>users.rust-lang.org</b> — форум, где отвечают на вопросы новичков.</li>
+<li><b>r/rust</b> — Reddit.</li>
+<li><b>This Week in Rust</b> (this-week-in-rust.org) — еженедельный дайджест.</li>
+<li><b>Discord</b> — официальный сервер Rust, каналы по темам.</li>
+</ul>
+
+<h3>Идеи проектов по уровням</h3>
+
+<ol>
+<li><b>Начальный:</b> калькулятор, конвертер единиц, игра «угадай число», таймер Pomodoro.</li>
+<li><b>Средний:</b> мини-grep, парсер JSON/CSV, HTTP-клиент, статический генератор сайта, key-value хранилище.</li>
+<li><b>Продвинутый:</b> TCP-чат-сервер на tokio, интерпретатор языка, свой аллокатор, прошивка для RP2040, рафт-консенсус.</li>
+<li><b>Системный:</b> файловая система FUSE, драйвер, eBPF-программа, гипервизор.</li>
+</ol>
+
+<h3>Как расти быстрее</h3>
+
+<ul>
+<li><b>Читайте исходники.</b> std, serde, tokio — образцы идиом. Начните с маленькой функции в std.</li>
+<li><b>Пишите каждый день.</b> Даже 30 минут. Владение и трейты закрепляются только практикой.</li>
+<li><b>Не боритесь с компилятором — слушайте.</b> Каждая ошибка — урок о модели памяти.</li>
+<li><b>Делайте ревью и просите ревью.</b> clippy + опытный коллега ускоряют рост.</li>
+<li><b>Вкладитесь в open source.</b> Начните с документации и маленьких фиксов в крейтах, которыми пользуетесь.</li>
+</ul>
+
+<h3>Напоследок</h3>
+
+<p>Rust требует больше усилий на входе, чем большинство языков. Но он возвращает эти усилия сторицей: код, который компилируется, почти всегда работает корректно; рефакторинг не страшен; многопоточность не превращается в минное поле; а производительность C остаётся при выразительности современного языка.</p>
+
+<p>Три вещи, которые стоит унести из курса:</p>
+
+<ol>
+<li><b>Думайте о владении.</b> Кто владеет данными, кто заимствует, когда освобождается. Это объясняет почти всё в Rust.</li>
+<li><b>Делайте ошибки значениями.</b> Result и Option вместо null и исключений. Компилятор заставит обработать каждый случай.</li>
+<li><b>Доверяйте инструментам.</b> cargo, clippy, rustfmt, miri, audit — они ловят то, что глаз пропускает. Гоняйте их всегда.</li>
+</ol>
+
+<p>Дальше — только практика. Откройте редактор и напишите что-нибудь своё.</p>
+
+<div class="task"><div class="h">Последнее задание</div><ul>
+<li>Выберите направление из таблицы и один проект по силам.</li>
+<li>Пройдите Rustlings целиком — это закрепит синтаксис.</li>
+<li>Прочитайте одну главу The Book заново и сравните с тем, как поняли её здесь.</li>
+<li>Доведите pet-проект до состояния, которое не стыдно выложить на GitHub.</li>
+<li>Задайте первый вопрос на users.rust-lang.org или в русскоязычном чате.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

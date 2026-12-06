@@ -1,0 +1,167 @@
+<article class="ch" id="ch21" data-part="Часть V · Обобщения и абстракции" data-title="Трейты: общие интерфейсы">
+<div class="ch-meta"><span class="num">21</span><span>Часть V · Обобщения и абстракции</span></div>
+<h2>Трейты: общие интерфейсы</h2>
+
+<p>Трейт (trait) определяет, <b>что тип умеет делать</b> — набор методов с сигнатурами. Тип реализует трейт, предоставляя тела методов. Это похоже на интерфейс в Java или C#, но мощнее: у трейтов есть реализации по умолчанию, ассоциированные типы, обобщения и возможность реализовывать их для чужих типов (с ограничениями).</p>
+
+<h3>Определение и реализация</h3>
+
+<pre><code>trait Summary {
+    fn summarize(&self) -> String;   // обязательный метод
+}
+
+struct Article { title: String, body: String }
+struct Tweet { user: String, text: String }
+
+impl Summary for Article {
+    fn summarize(&self) -> String {
+        let preview: String = self.body.chars().take(20).collect();
+        format!("{}: {}...", self.title, preview)
+    }
+}
+
+impl Summary for Tweet {
+    fn summarize(&self) -> String {
+        format!("@{}: {}", self.user, self.text)
+    }
+}
+
+fn main() {
+    let a = Article { title: String::from("Rust"), body: String::from("Язык системного программирования") };
+    let t = Tweet { user: String::from("anya"), text: String::from("учу Rust") };
+    println!("{}", a.summarize());
+    println!("{}", t.summarize());
+}</code></pre>
+
+<h3>Методы по умолчанию</h3>
+
+<p>Трейт может дать готовую реализацию — тогда тип может её не переопределять:</p>
+
+<pre><code>trait Greet {
+    fn name(&self) -> String;
+    fn hello(&self) -> String {           // по умолчанию
+        format!("Привет, {}!", self.name())
+    }
+}
+
+struct Person { n: String }
+impl Greet for Person {
+    fn name(&self) -> String { self.n.clone() }
+    // hello не переопределяем — берётся из трейта
+}
+
+fn main() {
+    let p = Person { n: String::from("Аня") };
+    println!("{}", p.hello()); // Привет, Аня!
+}</code></pre>
+
+<p>Метод по умолчанию может вызывать другие методы трейта — даже те, что реализует тип. Это шаблонный метод: каркас в трейте, детали в типе.</p>
+
+<h3>Трейты как ограничения</h3>
+
+<p>Главное применение — сказать «мне нужен тип, который умеет X»:</p>
+
+<pre><code>fn print_summary(item: &impl Summary) {
+    println!("{}", item.summarize());
+}
+
+// эквивалентная запись с обобщением:
+fn print_summary2&lt;T: Summary&gt;(item: &T) {
+    println!("{}", item.summarize());
+}
+
+fn main() {
+    let t = Tweet { user: String::from("anya"), text: String::from("hi") };
+    print_summary(&t);
+    print_summary2(&t);
+}</code></pre>
+
+<p><code>impl Summary</code> в параметре — сахар для обобщения с ограничением. Несколько трейтов: <code>T: Summary + Display</code>. Подробно bounds и <code>dyn</code> — глава 22.</p>
+
+<h3>Стандартные трейты</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Трейт</th><th>Что даёт</th><th>Как получить</th></tr>
+<tr><td><code>Display</code></td><td>вывод <code>{}</code></td><td>реализовать вручную</td></tr>
+<tr><td><code>Debug</code></td><td>вывод <code>{:?}</code></td><td><code>#[derive(Debug)]</code></td></tr>
+<tr><td><code>Clone</code></td><td><code>.clone()</code></td><td>derive или вручную</td></tr>
+<tr><td><code>Copy</code></td><td>неявное копирование</td><td><code>#[derive(Copy, Clone)]</code></td></tr>
+<tr><td><code>PartialEq</code> / <code>Eq</code></td><td><code>==</code></td><td>derive</td></tr>
+<tr><td><code>PartialOrd</code> / <code>Ord</code></td><td><code>&lt;</code>, сортировка</td><td>derive</td></tr>
+<tr><td><code>Default</code></td><td><code>::default()</code></td><td>derive</td></tr>
+<tr><td><code>Hash</code></td><td>ключ HashMap</td><td>derive</td></tr>
+<tr><td><code>From</code> / <code>Into</code></td><td>конверсия типов</td><td>реализовать From</td></tr>
+<tr><td><code>Iterator</code></td><td>перебор</td><td>реализовать next</td></tr>
+</table>
+</div>
+
+<h3>Реализация Display</h3>
+
+<pre><code>use std::fmt;
+
+struct Point { x: i32, y: i32 }
+
+impl fmt::Display for Point {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "({}, {})", self.x, self.y)
+    }
+}
+
+fn main() {
+    let p = Point { x: 3, y: 4 };
+    println!("{p}");   // (3, 4)
+}</code></pre>
+
+<p><code>Display</code> требует метод <code>fmt</code>, пишущий в форматтер через <code>write!</code>. После этого тип печатается через <code>{}</code>. <code>Debug</code> обычно derive, <code>Display</code> — вручную, потому что «красивый» вывод зависит от смысла типа.</p>
+
+<h3>From и Into</h3>
+
+<pre><code>struct Celsius(f64);
+struct Fahrenheit(f64);
+
+impl From&lt;Celsius&gt; for Fahrenheit {
+    fn from(c: Celsius) -> Self { Fahrenheit(c.0 * 9.0 / 5.0 + 32.0) }
+}
+
+fn main() {
+    let c = Celsius(100.0);
+    let f = Fahrenheit::from(c);     // явный From
+    let f2: Fahrenheit = Celsius(0.0).into();  // Into выводится из From
+    println!("{} {}", f.0, f2.0);    // 212 32
+}</code></pre>
+
+<p>Реализовав <code>From&lt;A&gt; for B</code>, вы автоматически получаете <code>Into&lt;B&gt; for A</code>. Это стандартный путь конверсии, и именно <code>From</code> использует оператор <code>?</code> для ошибок (глава 18).</p>
+
+<h3>Правило сироты (orphan rule)</h3>
+
+<p>Нельзя реализовать чужой трейт для чужого типа. Хотя бы один из них — трейт или тип — должен быть вашим. Это запрещает, например, реализовать <code>Display</code> для <code>Vec&lt;i32&gt;</code> (оба чужие). Причина — когерентность: не должно быть двух конфликтующих реализаций в разных крейтах.</p>
+
+<div class="note"><b>Обход — newtype.</b> Оберните чужой тип в свой: <code>struct MyVec(Vec&lt;i32&gt;);</code> и реализуйте трейт для <code>MyVec</code>. Теперь тип ваш, правило соблюдено.</div>
+
+<h3>Трейты против наследования</h3>
+
+<p>В Rust нет наследования классов. Вместо него — композиция и трейты. Трейт описывает поведение, а не «является разновидностью». Один тип может реализовывать сколько угодно трейтов. Это гибче иерархии классов и избегает проблем ромбовидного наследования.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>trait</dt><dd>Набор методов, описывающий поведение типа.</dd>
+<dt>impl Trait for Type</dt><dd>Реализация трейта для типа.</dd>
+<dt>default method</dt><dd>Метод с готовым телом в трейте.</dd>
+<dt>bound</dt><dd>Ограничение T: Trait.</dd>
+<dt>orphan rule</dt><dd>Нельзя реализовать чужой трейт для чужого типа.</dd>
+<dt>newtype</dt><dd>Обёртка, делающая чужой тип «своим».</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Опишите трейт <code>Area</code> с методом <code>area(&self) -> f64</code> и реализуйте для Circle и Rectangle.</li>
+<li>Добавьте в трейт метод по умолчанию <code>describe</code>, использующий <code>area</code>.</li>
+<li>Напишите функцию, принимающую <code>&impl Area</code>, и вызовите её для обеих фигур.</li>
+<li>Реализуйте <code>Display</code> для своей структуры.</li>
+<li>Сделайте <code>From&lt;Celsius&gt; for Fahrenheit</code> и используйте <code>.into()</code>.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

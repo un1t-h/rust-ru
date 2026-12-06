@@ -1,0 +1,143 @@
+<article class="ch" id="ch40" data-part="Часть IX · Низкий уровень и инструменты" data-title="no_std и embedded">
+<div class="ch-meta"><span class="num">40</span><span>Часть IX · Низкий уровень и инструменты</span></div>
+<h2>no_std и embedded</h2>
+
+<p>Rust работает не только на десктопе. Он компилируется в прошивки микроконтроллеров без ОС, без сборщика мусора и без runtime — туда, где C царил десятилетиями. Ключ — разделение стандартной библиотеки на три слоя и атрибут <code>#![no_std]</code>. Для embedded это даёт безопасность памяти там, где цена ошибки — кирпич вместо устройства.</p>
+
+<h3>core, alloc, std</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Крейт</th><th>Что содержит</th><th>Требует</th></tr>
+<tr><td><code>core</code></td><td>типы, трейты, Option, Result, итераторы, slice, atomics</td><td>ничего, только процессор</td></tr>
+<tr><td><code>alloc</code></td><td>Box, Vec, String, Rc, Arc</td><td>глобальный аллокатор (куча)</td></tr>
+<tr><td><code>std</code></td><td>файлы, сеть, потоки, время, IO</td><td>ОС</td></tr>
+</table>
+</div>
+
+<p><code>std</code> реэкспортирует <code>core</code> и <code>alloc</code>. На микроконтроллере без ОС доступен <code>core</code>, а <code>alloc</code> — если вы дадите аллокатор. Большая часть языка (владение, трейты, итераторы) живёт в <code>core</code> и работает везде.</p>
+
+<h3>#![no_std]</h3>
+
+<pre><code>#![no_std]
+
+use core::fmt;
+
+pub fn add(a: i32, b: i32) -> i32 { a + b }
+
+pub struct Led { pin: u8 }
+impl Led {
+    pub fn new(pin: u8) -> Self { Self { pin } }
+    pub fn pin(&self) -> u8 { self.pin }
+}</code></pre>
+
+<p><code>#![no_std]</code> отключает автоматическую линковку <code>std</code>; вместо неё подключается <code>core</code>. Такой крейт собирается и для хоста, и для микроконтроллера. Библиотеки для embedded часто пишут <code>#![no_std]</code> + опциональная фича <code>std</code>.</p>
+
+<h3>Прошивка: no_main и panic_handler</h3>
+
+<p>На голом железе нет ОС, которая вызовет main и обработает панику. Это делаете вы:</p>
+
+<pre><code>#![no_std]
+#![no_main]
+
+use core::panic::PanicInfo;
+use cortex_m_rt::entry;
+
+#[entry]
+fn main() -> ! {
+    loop {
+        // мигаем светодиодом
+    }
+}
+
+#[panic_handler]
+fn panic(_info: &PanicInfo) -> ! {
+    loop {}   // при панике — зависнуть (или уйти в reset)
+}</code></pre>
+
+<ul>
+<li><code>#![no_main]</code> — не использовать стандартную точку входа.</li>
+<li><code>#[entry]</code> (из cortex-m-rt) — настоящая точка входа, настраивает стек и векторы прерываний.</li>
+<li><code>#[panic_handler]</code> — что делать при панике. На десктопе это std, здесь — вы.</li>
+<li><code>main -&gt; !</code> — прошивка не возвращается.</li>
+</ul>
+
+<div class="note"><b>Этот код для микроконтроллера.</b> Он собирается под цель вроде <code>thumbv7em-none-eabihf</code> (Cortex-M4F) и не запустится на хосте. На десктопе проверяют <code>#![no_std]</code>-библиотеки, а прошивку — на железе или в эмуляторе (QEMU, Renode).</div>
+
+<h3>Аллокатор для alloc</h3>
+
+<p>Чтобы использовать Vec/String в no_std, нужен глобальный аллокатор:</p>
+
+<pre><code>#![no_std]
+extern crate alloc;
+
+use alloc::vec::Vec;
+use embedded_alloc::Heap;
+
+#[global_allocator]
+static HEAP: Heap = Heap::empty();
+
+fn example() {
+    let mut v = Vec::new();
+    v.push(1);
+}</code></pre>
+
+<p>На микроконтроллере куча — фиксированный регион памяти. Часто вместо alloc используют <b>heapless</b> — коллекции фиксированной ёмкости на стеке (<code>heapless::Vec&lt;T, N&gt;</code>), без аллокатора и без фрагментации.</p>
+
+<h3>Экосистема embedded</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Крейт / инструмент</th><th>Зачем</th></tr>
+<tr><td><code>embedded-hal</code></td><td>Абстракции периферии (GPIO, SPI, I2C, UART)</td></tr>
+<tr><td><code>cortex-m</code> / <code>cortex-m-rt</code></td><td>Поддержка ARM Cortex-M, runtime</td></tr>
+<tr><td><code>riscv</code> / <code>riscv-rt</code></td><td>Поддержка RISC-V</td></tr>
+<tr><td>HAL-крейты (stm32, esp, nrf, rp2040)</td><td>Драйверы конкретных чипов</td></tr>
+<tr><td><code>RTIC</code></td><td>Реалтайм-фреймворк на прерываниях</td></tr>
+<tr><td><code>Embassy</code></td><td>Async/await для embedded, без ОС</td></tr>
+<tr><td><code>defmt</code> / <code>RTT</code></td><td>Эффективный лог через отладчик</td></tr>
+<tr><td><code>probe-rs</code> / <code>cargo-embed</code></td><td>Прошивка и отладка</td></tr>
+</table>
+</div>
+
+<h3>Сборка под цель</h3>
+
+<pre class="sh"><code>rustup target add thumbv7em-none-eabihf   # Cortex-M4F
+cargo build --target thumbv7em-none-eabihf
+cargo embed --chip STM32F401              # прошить через probe-rs</code></pre>
+
+<p>В <code>.cargo/config.toml</code> задают runner и линкер для цели. Часто нужен <code>build-std</code> (nightly) для пересборки core под конкретный чип.</p>
+
+<h3>Что теряется без std</h3>
+
+<ul>
+<li>Файловая система, сеть, потоки ОС — их нет (но есть async Embassy и лёгкие сетевые стеки вроде smoltcp).</li>
+<li><code>println!</code> — заменяется на defmt/RTT/UART.</li>
+<li>Паника по умолчанию — ваш обработчик.</li>
+<li>Куча — только если дадите аллокатор; иначе heapless.</li>
+</ul>
+
+<div class="tip"><b>Начните с готовой платы.</b> Raspberry Pi Pico (RP2040), STM32 Nucleo, ESP32 — у всех есть HAL-крейты и примеры «мигалка». Соберите blink, затем UART, затем I2C-датчик. Путь тот же, что в C, но с проверкой памяти на этапе компиляции.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>#![no_std]</dt><dd>Отключить std, использовать core.</dd>
+<dt>core / alloc / std</dt><dd>Три слоя стандартной библиотеки.</dd>
+<dt>#[panic_handler]</dt><dd>Обработчик паники на голом железе.</dd>
+<dt>embedded-hal</dt><dd>Абстракции периферии.</dd>
+<dt>heapless</dt><dd>Коллекции фиксированной ёмкости без кучи.</dd>
+<dt>Embassy / RTIC</dt><dd>Async / реалтайм-фреймворки для embedded.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Создайте <code>#![no_std]</code>-библиотеку с функцией на core и соберите для хоста.</li>
+<li>Объясните разницу core/alloc/std.</li>
+<li>Установите цель thumbv7em-none-eabihf и попробуйте собрать no_std-крейт.</li>
+<li>Найдите HAL-крейт для вашей платы и пример blink.</li>
+<li>Сравните heapless::Vec и alloc::Vec: когда какой.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

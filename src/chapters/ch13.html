@@ -1,0 +1,141 @@
+<article class="ch" id="ch13" data-part="Часть III · Владение и память" data-title="Срезы: &[T] и &str">
+<div class="ch-meta"><span class="num">13</span><span>Часть III · Владение и память</span></div>
+<h2>Срезы: &[T] и &str</h2>
+
+<p>Срез (slice) — это <b>вид</b> на непрерывную последовательность элементов, без владения ею. Срез не копирует данные и не управляет их памятью: он лишь указывает на чужой участок и знает его длину. Два главных среза — <code>&[T]</code> для элементов и <code>&str</code> для текста. Именно их стоит принимать в функциях вместо <code>&Vec&lt;T&gt;</code> и <code>&String</code>.</p>
+
+<h3>&[T]: срез элементов</h3>
+
+<pre><code>fn main() {
+    let arr = [1, 2, 3, 4, 5];
+    let whole: &[i32] = &arr;       // вид на весь массив
+    let part: &[i32] = &arr[1..4];  // элементы 1,2,3 (индекс 4 не входит)
+    println!("{whole:?}");          // [1, 2, 3, 4, 5]
+    println!("{part:?}");           // [2, 3, 4]
+    println!("{}", part.len());     // 3
+}</code></pre>
+
+<p>Срез можно получить из массива, вектора или другого среза. Индексация диапазоном <code>&v[a..b]</code> проверяет границы: выход за них — паника, а не чтение чужой памяти.</p>
+
+<pre><code>fn sum(slice: &[i32]) -> i32 {
+    let mut total = 0;
+    for x in slice { total += x; }
+    total
+}
+
+fn main() {
+    let v = vec![10, 20, 30];
+    let a = [1, 2, 3];
+    println!("{}", sum(&v));     // 60 — вектор coerced в &[i32]
+    println!("{}", sum(&a));     // 6 — массив тоже
+    println!("{}", sum(&v[1..])); // 50 — часть вектора
+}</code></pre>
+
+<div class="note"><b>Одна функция — три источника.</b> <code>sum(&[i32])</code> принимает и вектор, и массив, и срез. Если бы параметр был <code>&Vec&lt;i32&gt;</code>, массив бы не подошёл. Срез — самый общий вид «последовательности для чтения», поэтому его и выбирают для параметров.</div>
+
+<h3>&str: строковый срез</h3>
+
+<p><code>&str</code> — вид на UTF-8 текст. Это «строка без владения». Строковый литерал имеет тип <code>&'static str</code>, а часть <code>String</code> — <code>&str</code>:</p>
+
+<pre><code>fn main() {
+    let s = String::from("hello world");
+    let hello: &str = &s[0..5];   // "hello"
+    let world: &str = &s[6..];    // "world"
+    let whole: &str = &s[..];     // вся строка
+    let lit: &str = "литерал";    // и литерал тоже &str
+    println!("{hello} {world} {whole} {lit}");
+}</code></pre>
+
+<p>Функция, принимающая <code>&str</code>, работает и со <code>String</code> (через автоматическое приведение), и с литералом, и со срезом:</p>
+
+<pre><code>fn first_word(s: &str) -> &str {
+    for (i, c) in s.char_indices() {
+        if c == ' ' { return &s[..i]; }
+    }
+    s
+}
+
+fn main() {
+    let s = String::from("привет мир");
+    println!("{}", first_word(&s));      // привет
+    println!("{}", first_word("a b c")); // a
+}</code></pre>
+
+<h3>Индексы строк — байтовые, не символьные</h3>
+
+<p>Это важнейший нюанс. <code>&str</code> хранится как UTF-8, и индексы в срезах — <b>байтовые</b>. Один символ может занимать несколько байт. Срез должен попадать на границу символа, иначе паника:</p>
+
+<pre><code>fn main() {
+    let s = String::from("привет");   // 6 символов, 12 байт
+    // let bad = &s[0..1];            // паника: byte index 1 не граница символа
+    let ok = &s[0..2];                // "п" — первый символ (2 байта)
+    println!("{ok}");
+}</code></pre>
+
+<pre class="plain"><code>thread 'main' panicked at ...:
+byte index 1 is not a char boundary; it is inside 'п' (bytes 0..2) of `привет`</code></pre>
+
+<p>Поэтому для работы с символами используют <code>.chars()</code> (итератор по Unicode-скалярам) или <code>.char_indices()</code> (символ + байтовый индекс), а не прямую индексацию. Подробнее — глава 14.</p>
+
+<div class="warn"><b>Нельзя индексировать строку одним числом.</b> <code>s[0]</code> не скомпилируется: непонятно, вы хотите байт, символ или графему. Rust намеренно запрещает это, чтобы вы не написали баг, который в C прошёл бы незаметно. Используйте <code>.chars().nth(0)</code>, <code>.as_bytes()[0]</code> или срез по границам.</div>
+
+<h3>Изменяемые срезы &mut [T]</h3>
+
+<pre><code>fn zero(slice: &mut [i32]) {
+    for x in slice { *x = 0; }
+}
+
+fn main() {
+    let mut v = vec![1, 2, 3];
+    zero(&mut v[1..]);      // обнулить часть
+    println!("{v:?}");      // [1, 0, 0]
+}</code></pre>
+
+<p><code>&mut [T]</code> даёт исключительный доступ на изменение. Правила заимствования те же: пока есть <code>&mut</code>-срез, других ссылок на эти данные быть не может.</p>
+
+<h3>Устройство среза: толстый указатель</h3>
+
+<p>Срез — это два машинных слова: указатель на данные и длина. Поэтому <code>&[T]</code> и <code>&str</code> весят 16 байт на 64-битной платформе (против 8 у обычной ссылки). Длину не нужно хранить отдельно — она в срезе.</p>
+
+<pre><code>fn main() {
+    println!("{}", std::mem::size_of::<&[i32]>()); // 16
+    println!("{}", std::mem::size_of::<&str>());   // 16
+    println!("{}", std::mem::size_of::<&i32>());   // 8
+}</code></pre>
+
+<h3>Массив, вектор, срез: кто есть кто</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Тип</th><th>Владеет?</th><th>Размер</th><th>Где</th></tr>
+<tr><td><code>[T; N]</code></td><td>да</td><td>фиксирован, в типе</td><td>стек</td></tr>
+<tr><td><code>Vec&lt;T&gt;</code></td><td>да</td><td>растёт</td><td>куча</td></tr>
+<tr><td><code>&[T]</code></td><td>нет (вид)</td><td>известен в рантайме</td><td>ссылается на чужое</td></tr>
+<tr><td><code>String</code></td><td>да</td><td>растёт</td><td>куча</td></tr>
+<tr><td><code>&str</code></td><td>нет (вид)</td><td>известен в рантайме</td><td>ссылается на чужое</td></tr>
+</table>
+</div>
+
+<div class="tip"><b>Правило большого пальца.</b> Владеете данными — <code>Vec&lt;T&gt;</code>/<code>String</code>. Передаёте почитать — <code>&[T]</code>/<code>&str</code>. Фиксированный набор на стеке — <code>[T; N]</code>. Эта тройка покрывает 95% задач.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>slice</dt><dd>Срез: вид на последовательность без владения (указатель + длина).</dd>
+<dt>&str</dt><dd>Строковый срез, UTF-8. Литералы и части String.</dd>
+<dt>fat pointer</dt><dd>Толстый указатель: адрес + длина (16 байт).</dd>
+<dt>char boundary</dt><dd>Граница символа в UTF-8; срез должен попадать на неё.</dd>
+<dt>deref coercion</dt><dd>Автоприведение &String → &str, &Vec&lt;T&gt; → &[T].</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите функцию <code>max(&[i32]) -> Option&lt;i32&gt;</code>, работающую и с массивом, и с вектором.</li>
+<li>Достаньте из <code>String</code> первое слово через <code>char_indices</code> и срез.</li>
+<li>Попробуйте срезать кириллическую строку по индексу 1 и прочитайте панику. Объясните, почему так.</li>
+<li>Напишите функцию, обнуляющую изменяемый срез, и вызовите её на части вектора.</li>
+<li>Выведите размеры <code>&[i32]</code>, <code>&str</code> и <code>&i32</code> через <code>size_of</code>.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

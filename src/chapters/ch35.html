@@ -1,0 +1,136 @@
+<article class="ch" id="ch35" data-part="Часть VIII · Многопоточность и async" data-title="Синхронизация: Mutex, RwLock, каналы">
+<div class="ch-meta"><span class="num">35</span><span>Часть VIII · Многопоточность и async</span></div>
+<h2>Синхронизация: Mutex, RwLock, каналы</h2>
+
+<p>Потоки нужно синхронизировать: либо разделять данные под защитой блокировки, либо передавать сообщения по каналам. Rust даёт и то и другое, и система типов гарантирует, что вы не забудете захватить блокировку и не устроите гонку.</p>
+
+<h3>Mutex<T>: взаимное исключение</h3>
+
+<pre><code>use std::sync::{Arc, Mutex};
+use std::thread;
+
+fn main() {
+    let counter = Arc::new(Mutex::new(0));
+    let mut handles = vec![];
+    for _ in 0..10 {
+        let c = Arc::clone(&counter);
+        handles.push(thread::spawn(move || {
+            let mut guard = c.lock().unwrap();
+            *guard += 1;
+        }));                       // guard выходит — блокировка снята
+    }
+    for h in handles { h.join().unwrap(); }
+    println!("{}", *counter.lock().unwrap()); // 10
+}</code></pre>
+
+<p><code>Mutex::new(0)</code> оборачивает данные. <code>lock()</code> возвращает <code>MutexGuard</code> — умный указатель, который даёт доступ к данным и <b>снимает блокировку при drop</b> (RAII). Забыть разблокировать невозможно. Arc нужен, чтобы разделить Mutex между потоками.</p>
+
+<div class="note"><b>Данные внутри Mutex.</b> В Rust Mutex владеет данными (<code>Mutex&lt;T&gt;</code>), а не «охраняет отдельную переменную», как в C. Доступ к T возможен только через guard. Компилятор не даст обратиться к данным, не захватив блокировку. Это устраняет классический баг «забыл lock».</div>
+
+<h3>Отравление (poisoning)</h3>
+
+<p>Если поток паниковал, держа блокировку, Mutex «отравлен»: <code>lock()</code> вернёт <code>Err</code>, сигнализируя, что данные могли остаться в несогласованном состоянии. Можно recover через <code>into_inner()</code>, но обычно это признак бага.</p>
+
+<h3>RwLock<T>: читатели и писатель</h3>
+
+<pre><code>use std::sync::RwLock;
+
+fn main() {
+    let lock = RwLock::new(vec![1, 2, 3]);
+    {
+        let r1 = lock.read().unwrap();
+        let r2 = lock.read().unwrap();   // много читателей одновременно
+        println!("{r1:?} {r2:?}");
+    }
+    {
+        let mut w = lock.write().unwrap(); // один писатель, эксклюзивно
+        w.push(4);
+    }
+    println!("{:?}", lock.read().unwrap());
+}</code></pre>
+
+<p>RwLock позволяет много читателей <b>или</b> одного писателя — те же правила заимствования, но в рантайме и между потоками. Выгоден, когда чтений сильно больше, чем записей.</p>
+
+<h3>Каналы: mpsc</h3>
+
+<p>Вместо разделяемой памяти — передача сообщений. «Не общайтесь, разделяя память; разделяйте память, общаясь»:</p>
+
+<pre><code>use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    thread::spawn(move || {
+        for i in 0..5 { tx.send(i).unwrap(); }
+    });
+    for received in rx {           // итератор по сообщениям
+        println!("получено: {received}");
+    }
+}</code></pre>
+
+<p><code>mpsc</code> — multiple producer, single consumer. <code>tx.send()</code> передаёт владение значением, <code>rx.recv()</code> получает. Канал закрывается, когда все передатчики уничтожены — итератор по rx завершается.</p>
+
+<pre><code>use std::sync::mpsc;
+use std::thread;
+
+fn main() {
+    let (tx, rx) = mpsc::channel();
+    for id in 0..3 {
+        let tx = tx.clone();       // несколько продюсеров
+        thread::spawn(move || { tx.send(format!("поток {id}")).unwrap(); });
+    }
+    drop(tx);                      // закрыть исходный передатчик
+    for msg in rx { println!("{msg}"); }
+}</code></pre>
+
+<h3>Send и Sync</h3>
+
+<p>Два маркерных трейта, через которые типы объявляют потокобезопасность:</p>
+
+<ul>
+<li><b><code>Send</code></b> — тип можно <b>передать</b> в другой поток (переместить владение). Почти все типы Send. Исключения: <code>Rc</code>, сырые указатели (не автоматически).</li>
+<li><b><code>Sync</code></b> — тип можно <b>разделить</b> ссылкой между потоками (<code>&T</code> можно отправить). <code>T: Sync</code> ⟺ <code>&T: Send</code>. Исключения: <code>RefCell</code>, <code>Cell</code>, <code>Rc</code>.</li>
+</ul>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Тип</th><th>Send</th><th>Sync</th><th>Почему</th></tr>
+<tr><td><code>i32</code>, <code>String</code>, <code>Vec</code></td><td>да</td><td>да</td><td>обычные данные</td></tr>
+<tr><td><code>Arc&lt;T&gt;</code></td><td>да*</td><td>да*</td><td>атомарный счётчик (*если T: Send+Sync)</td></tr>
+<tr><td><code>Mutex&lt;T&gt;</code></td><td>да</td><td>да</td><td>синхронизирован</td></tr>
+<tr><td><code>Rc&lt;T&gt;</code></td><td>нет</td><td>нет</td><td>неатомарный счётчик</td></tr>
+<tr><td><code>RefCell&lt;T&gt;</code></td><td>да</td><td>нет</td><td>рантайм-заимствование не потокобезопасно</td></tr>
+</table>
+</div>
+
+<p>Эти трейты выводятся автоматически из полей. Вам редко нужно реализовывать их вручную (это unsafe). Но понимать их — значит понимать, почему компилятор отвергает тот или иной код.</p>
+
+<h3>Deadlock</h3>
+
+<div class="warn"><b>Rust не защищает от взаимной блокировки.</b> Гонки данных исключены, но deadlock (два потока ждут блокировки друг друга) — ошибка логики, а не типов. Захватывайте блокировки в одном порядке, держите их недолго, избегайте вложенных lock. Каналы часто проще и безопаснее.</div>
+
+<h3>Mutex против RefCell</h3>
+
+<p>Оба дают внутреннюю изменяемость. RefCell — один поток, проверка паникой. Mutex — много потоков, блокировка. RwLock — много читателей. Выбор по тому, нужна ли многопоточность.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Mutex / MutexGuard</dt><dd>Взаимное исключение / RAII-страж блокировки.</dd>
+<dt>RwLock</dt><dd>Блокировка читатели-писатель.</dd>
+<dt>mpsc</dt><dd>Канал: много продюсеров, один консюмер.</dd>
+<dt>Send / Sync</dt><dd>Маркеры: можно передать / разделить между потоками.</dd>
+<dt>poisoning</dt><dd>Отравление Mutex после паники под блокировкой.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Разделите <code>Arc&lt;Mutex&lt;i32&gt;&gt;</code> между 10 потоками, увеличьте счётчик.</li>
+<li>Используйте RwLock: несколько читателей и один писатель.</li>
+<li>Соберите результаты из трёх потоков через mpsc-канал.</li>
+<li>Попробуйте передать Rc в поток и прочитайте ошибку про Send.</li>
+<li>Объясните, почему MutexGuard снимает блокировку автоматически.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

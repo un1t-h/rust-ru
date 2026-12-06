@@ -1,0 +1,163 @@
+<article class="ch" id="ch19" data-part="Часть IV · Составные типы" data-title="Образцы в деталях">
+<div class="ch-meta"><span class="num">19</span><span>Часть IV · Составные типы</span></div>
+<h2>Образцы в деталях</h2>
+
+<p>Образцы (patterns) — не только в <code>match</code>. Они встречаются в <code>let</code>, <code>if let</code>, <code>while let</code>, <code>for</code>, параметрах функций и деструктуризации. Эта глава собирает весь синтаксис образцов вместе и объясняет разницу между опровержимыми и неопровержимыми.</p>
+
+<h3>Где живут образцы</h3>
+
+<pre><code>fn main() {
+    let (a, b) = (1, 2);              // let
+    let [x, y, z] = [10, 20, 30];     // массив
+    if let Some(v) = Some(5) {        // if let
+        println!("{v}");
+    }
+    for (i, c) in "ab".chars().enumerate() {  // for
+        println!("{i}:{c}");
+    }
+    match (a, b) { (1, 2) => println!("один-два"), _ => () }
+}</code></pre>
+
+<h3>Опровержимые и неопровержимые</h3>
+
+<ul>
+<li><b>Неопровержимый</b> (irrefutable) образец подходит всегда: <code>let x = 5;</code>, <code>let (a, b) = tuple;</code>. Такой можно в <code>let</code> и параметрах функции.</li>
+<li><b>Опровержимый</b> (refutable) может не подойти: <code>Some(v)</code>, <code>Ok(x)</code>, литерал. Такой — только в <code>match</code>, <code>if let</code>, <code>while let</code>.</li>
+</ul>
+
+<pre><code>fn main() {
+    let opt = Some(5);
+    // let Some(v) = opt;   // ошибка: refutable pattern in let
+    if let Some(v) = opt { println!("{v}"); }  // ок
+}</code></pre>
+
+<pre class="plain"><code>error[E0005]: refutable pattern in local binding: `None` not covered</code></pre>
+
+<p>Для опровержимого образца в <code>let</code> есть <code>let else</code> (глава 6): он требует расходящийся <code>else</code> на случай несовпадения.</p>
+
+<h3>Деструктуризация структур и enum</h3>
+
+<pre><code>struct Point { x: i32, y: i32 }
+enum Msg { Move { x: i32, y: i32 }, Text(String) }
+
+fn main() {
+    let p = Point { x: 3, y: 4 };
+    let Point { x, y } = p;          // поля в переменные
+    let Point { x: a, .. } = p;      // только x, остальное игнор
+    println!("{x} {y} {a}");
+
+    let m = Msg::Move { x: 1, y: 2 };
+    match m {
+        Msg::Move { x, y } => println!("move {x},{y}"),
+        Msg::Text(s) => println!("text {s}"),
+    }
+}</code></pre>
+
+<h3>Игнорирование: _, .., _имя</h3>
+
+<pre><code>fn main() {
+    let t = (1, 2, 3, 4);
+    let (a, _, _, d) = t;       // _ игнорирует позицию
+    let (first, .., last) = t;  // .. игнорирует середину
+    println!("{a} {d} {first} {last}");
+
+    let _unused = 5;            // _имя: связать, но не предупреждать о неиспользовании
+}</code></pre>
+
+<p><code>_</code> не связывает значение (важно для владения: <code>let _ = s;</code> не перемещает s, а <code>let _x = s;</code> — перемещает). <code>..</code> игнорирует произвольное число элементов.</p>
+
+<h3>Образцы срезов</h3>
+
+<pre><code>fn describe(slice: &[i32]) {
+    match slice {
+        [] => println!("пусто"),
+        [one] => println!("один: {one}"),
+        [first, second] => println!("два: {first}, {second}"),
+        [first, .., last] => println!("много: от {first} до {last}"),
+    }
+}
+
+fn main() {
+    describe(&[]);
+    describe(&[7]);
+    describe(&[1, 2]);
+    describe(&[1, 2, 3, 4]);
+}</code></pre>
+
+<h3>ref и ref mut</h3>
+
+<p>Обычно образец связывает значение, перемещая его. Чтобы связать <b>ссылку</b> вместо владения, используют <code>ref</code> / <code>ref mut</code>:</p>
+
+<pre><code>fn main() {
+    let s = String::from("привет");
+    let ref r = s;          // r: &String, s не перемещена
+    println!("{r} {s}");
+
+    let mut n = 5;
+    let ref mut m = n;      // m: &mut i32
+    *m += 1;
+    println!("{n}");        // 6
+}</code></pre>
+
+<p>В современном Rust <code>ref</code> встречается реже: обычно заимствуют через <code>&</code> при сопоставлении (<code>match &s { ... }</code>) или используют методы. Но знать синтаксис полезно — он попадается в старом коде и в макросах.</p>
+
+<h3>@-связывания и охранные условия</h3>
+
+<pre><code>fn main() {
+    let n = 15;
+    match n {
+        x @ 1..=9 => println!("маленькое: {x}"),
+        x @ 10..=20 if x % 2 == 0 => println!("среднее чётное: {x}"),
+        x @ 10..=20 => println!("среднее нечётное: {x}"),
+        x => println!("большое: {x}"),
+    }
+}</code></pre>
+
+<p>Здесь снова видно ограничение: охранные условия не учитываются при проверке исчерпывающести, поэтому нужен запасной вариант без охраны.</p>
+
+<h3>Образцы в параметрах функций</h3>
+
+<pre><code>fn print_point(&(x, y): &(i32, i32)) {
+    println!("({x}, {y})");
+}
+
+fn main() {
+    print_point(&(3, 4));
+}</code></pre>
+
+<p>Параметр — тоже образец. Здесь <code>&(x, y)</code> разыменовывает ссылку на кортеж и связывает x, y. Работает только для неопровержимых образцов.</p>
+
+<h3>matches! и let-цепочки</h3>
+
+<pre><code>fn main() {
+    let c = '5';
+    if matches!(c, '0'..='9') { println!("цифра"); }
+
+    let opt = Some(4);
+    // let-цепочки в if (стабильны с 1.88, edition 2024):
+    if let Some(x) = opt && x > 2 {
+        println!("больше двух: {x}");
+    }
+}</code></pre>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>refutable / irrefutable</dt><dd>Опровержимый (может не подойти) / неопровержимый (подходит всегда) образец.</dd>
+<dt>ref / ref mut</dt><dd>Связывание ссылки вместо владения в образце.</dd>
+<dt>.. / _</dt><dd>Игнорирование середины / позиции.</dd>
+<dt>slice pattern</dt><dd>Образец среза: [a, .., b].</dd>
+<dt>let chain</dt><dd>Несколько let-условий через && в if.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Разберите кортеж из 5 элементов, оставив первый и последний.</li>
+<li>Напишите функцию <code>describe(&[i32])</code> с образцами среза для 0, 1, 2 и «много» элементов.</li>
+<li>Используйте <code>ref</code>, чтобы связать ссылку на String, не перемещая её.</li>
+<li>Попробуйте <code>let Some(x) = opt;</code> и прочитайте ошибку. Исправьте через <code>if let</code> и через <code>let else</code>.</li>
+<li>Напишите <code>match</code> с <code>@</code> и охранным условием, классифицирующий число.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

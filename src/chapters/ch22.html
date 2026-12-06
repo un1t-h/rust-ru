@@ -1,0 +1,185 @@
+<article class="ch" id="ch22" data-part="Часть V · Обобщения и абстракции" data-title="Трейты в деталях: bounds, dyn, ассоциированные типы">
+<div class="ch-meta"><span class="num">22</span><span>Часть V · Обобщения и абстракции</span></div>
+<h2>Трейты в деталях: bounds, dyn, ассоциированные типы</h2>
+
+<p>Глава 21 показала основы. Теперь — инструменты, которые делают трейты по-настоящему мощными: трейт-объекты для разнотипных коллекций, ассоциированные типы, перегрузка операторов и точные ограничения.</p>
+
+<h3>Формы ограничений</h3>
+
+<pre><code>use std::fmt::{Debug, Display};
+
+fn a(x: &impl Display) {}                 // impl Trait в параметре
+fn b&lt;T: Display&gt;(x: &T) {}                // обобщение с bound
+fn c&lt;T&gt;(x: &T) where T: Display + Debug {} // where + несколько трейтов
+fn d(x: &(impl Display + Debug)) {}       // несколько через +
+
+fn main() {
+    a(&1); b(&1); c(&1); d(&1);
+}</code></pre>
+
+<p>Все формы эквивалентны по смыслу. <code>impl Trait</code> короче для простых случаев; <code>&lt;T: ...&gt;</code> нужен, когда тип используется в нескольких местах или возвращается; <code>where</code> — для длинных ограничений.</p>
+
+<h3>Трейт-объекты: dyn</h3>
+
+<p>Обобщение мономорфизируется под один тип. Но иногда нужна коллекция <b>разных</b> типов, объединённых общим поведением. Для этого — трейт-объект <code>dyn Trait</code>:</p>
+
+<pre><code>trait Draw {
+    fn draw(&self);
+}
+
+struct Button { label: String }
+struct Slider { value: i32 }
+
+impl Draw for Button { fn draw(&self) { println!("[кнопка {}]", self.label); } }
+impl Draw for Slider { fn draw(&self) { println!("[ползунок {}]", self.value); } }
+
+fn main() {
+    let widgets: Vec&lt;Box&lt;dyn Draw&gt;&gt; = vec![
+        Box::new(Button { label: String::from("OK") }),
+        Box::new(Slider { value: 5 }),
+    ];
+    for w in &widgets {
+        w.draw();      // динамическая диспетчеризация
+    }
+}</code></pre>
+
+<p><code>Box&lt;dyn Draw&gt;</code> — указатель на значение любого типа, реализующего <code>Draw</code>. Вызов <code>w.draw()</code> идёт через <b>vtable</b> (таблицу виртуальных методов): в рантайме смотрится, какой конкретный тип, и вызывается его метод. Это динамическая диспетчеризация.</p>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th><code>&lt;T: Draw&gt;</code> / <code>impl Draw</code></th><th><code>dyn Draw</code></th></tr>
+<tr><td>Диспетчеризация</td><td>статическая</td><td>динамическая (vtable)</td></tr>
+<tr><td>Один тип на вызов</td><td>да</td><td>нет, разные типы</td></tr>
+<tr><td>Накладные расходы</td><td>нет</td><td>виртуальный вызов + указатель</td></tr>
+<tr><td>Разнотипный Vec</td><td>нельзя</td><td>можно</td></tr>
+<tr><td>Инлайнинг</td><td>возможен</td><td>обычно нет</td></tr>
+</table>
+</div>
+
+<h3>Object safety</h3>
+
+<p>Не каждый трейт можно сделать <code>dyn</code>. Трейт «объектно-безопасен», если его методы можно вызвать через указатель без знания конкретного типа. Мешают: методы, возвращающие <code>Self</code>, обобщённые методы, требования <code>Sized</code>. Например, <code>Clone</code> не объектно-безопасен (возвращает Self), поэтому <code>Box&lt;dyn Clone&gt;</code> не скомпилируется.</p>
+
+<h3>Возврат трейта: impl против Box&lt;dyn&gt;</h3>
+
+<pre><code>fn make_draw(flag: bool) -> Box&lt;dyn Draw&gt; {
+    if flag {
+        Box::new(Button { label: String::from("A") })
+    } else {
+        Box::new(Slider { value: 1 })
+    }
+}</code></pre>
+
+<p>Если функция возвращает <b>разные</b> типы в разных ветках — нужен <code>Box&lt;dyn Trait&gt;</code>. Если всегда один конкретный тип (но скрытый) — можно <code>impl Trait</code>:</p>
+
+<pre><code>fn make_iter() -> impl Iterator&lt;Item = i32&gt; {
+    (0..10).filter(|x| x % 2 == 0)
+}</code></pre>
+
+<h3>Ассоциированные типы</h3>
+
+<p>Трейт может объявить тип, который каждый реализатор определяет сам. Классика — <code>Iterator::Item</code>:</p>
+
+<pre><code>trait Container {
+    type Item;                       // ассоциированный тип
+    fn first(&self) -> Option&lt;&Self::Item&gt;;
+}
+
+struct Ints(Vec&lt;i32&gt;);
+impl Container for Ints {
+    type Item = i32;
+    fn first(&self) -> Option&lt;i32&gt; { self.0.first().copied() }
+}
+
+fn main() {
+    let c = Ints(vec![7, 8, 9]);
+    println!("{:?}", c.first()); // Some(7)
+}</code></pre>
+
+<p>Ассоциированный тип отличается от обобщённого параметра: у типа может быть только <b>одна</b> реализация трейта с данным ассоциированным типом. <code>Iterator</code> использует <code>type Item</code>, а не <code>Iterator&lt;T&gt;</code>, потому что итератор отдаёт элементы одного типа.</p>
+
+<h3>Супертрейты</h3>
+
+<pre><code>trait Named { fn name(&self) -> String; }
+trait Greet: Named {                 // Greet требует Named
+    fn hello(&self) -> String { format!("Привет, {}!", self.name()) }
+}</code></pre>
+
+<p><code>trait Greet: Named</code> означает: чтобы реализовать Greet, тип должен реализовать и Named. Это «супертрейт» — зависимость одного трейта от другого.</p>
+
+<h3>Перегрузка операторов</h3>
+
+<p>Операторы в Rust — это трейты из <code>std::ops</code>. Реализовав их, вы перегружаете оператор для своего типа:</p>
+
+<pre><code>use std::ops::Add;
+
+#[derive(Debug, Clone, Copy)]
+struct Vec2 { x: f64, y: f64 }
+
+impl Add for Vec2 {
+    type Output = Vec2;
+    fn add(self, rhs: Vec2) -> Vec2 {
+        Vec2 { x: self.x + rhs.x, y: self.y + rhs.y }
+    }
+}
+
+fn main() {
+    let a = Vec2 { x: 1.0, y: 2.0 };
+    let b = Vec2 { x: 3.0, y: 4.0 };
+    println!("{:?}", a + b); // Vec2 { x: 4.0, y: 6.0 }
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Оператор</th><th>Трейт</th><th>Метод</th></tr>
+<tr><td><code>+</code></td><td><code>Add</code></td><td><code>add</code></td></tr>
+<tr><td><code>-</code></td><td><code>Sub</code></td><td><code>sub</code></td></tr>
+<tr><td><code>*</code></td><td><code>Mul</code></td><td><code>mul</code></td></tr>
+<tr><td><code>/</code></td><td><code>Div</code></td><td><code>div</code></td></tr>
+<tr><td><code>==</code></td><td><code>PartialEq</code></td><td><code>eq</code></td></tr>
+<tr><td><code>&lt;</code></td><td><code>PartialOrd</code></td><td><code>partial_cmp</code></td></tr>
+<tr><td><code>[]</code></td><td><code>Index</code></td><td><code>index</code></td></tr>
+<tr><td><code>*</code> (разыменование)</td><td><code>Deref</code></td><td><code>deref</code></td></tr>
+</table>
+</div>
+
+<div class="warn"><b>Не перегружайте операторы ради красоты.</b> <code>+</code> должен означать что-то интуитивно «сложение-подобное». Если смысл неочевиден, лучше обычный метод. Стандартные трейты вроде <code>Add</code> ожидают определённых законов (ассоциативность и т.п.) — нарушать их значит удивлять пользователей.</div>
+
+<h3>Полностью квалифицированный синтаксис</h3>
+
+<p>Когда у типа несколько методов с одним именем из разных трейтов, вызывают явно:</p>
+
+<pre><code>trait A { fn f(&self); }
+trait B { fn f(&self); }
+struct S;
+impl A for S { fn f(&self) { println!("A"); } }
+impl B for S { fn f(&self) { println!("B"); } }
+
+fn main() {
+    let s = S;
+    A::f(&s);            // A
+    B::f(&s);            // B
+    &lt;S as A&gt;::f(&s);     // полностью квалифицированно
+}</code></pre>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>dyn Trait</dt><dd>Трейт-объект: значение любого типа с этим трейтом, вызов через vtable.</dd>
+<dt>object safety</dt><dd>Свойство трейта, позволяющее сделать из него dyn.</dd>
+<dt>associated type</dt><dd>Тип, объявленный в трейте и задаваемый реализатором (Item).</dd>
+<dt>supertrait</dt><dd>Трейт-зависимость: Greet: Named.</dd>
+<dt>operator overloading</dt><dd>Реализация трейтов std::ops для своих типов.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Создайте <code>Vec&lt;Box&lt;dyn Draw&gt;&gt;</code> из трёх разных виджетов и вызовите draw в цикле.</li>
+<li>Напишите функцию, возвращающую <code>Box&lt;dyn Draw&gt;</code>, выбирающую тип по флагу.</li>
+<li>Опишите трейт с ассоциированным типом и реализуйте его для двух типов.</li>
+<li>Перегрузите <code>+</code> и <code>==</code> для структуры «деньги» (рубли и копейки).</li>
+<li>Объясните, почему <code>Box&lt;dyn Clone&gt;</code> не компилируется.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Язык Rust с нуля — курс на русском</title>
+<meta name="description" content="Бесплатный курс по языку программирования Rust на русском языке: 50 глав от установки до собственного проекта. Владение, заимствование, трейты, многопоточность, unsafe и async.">
+<link rel="canonical" href="https://un1t-h.github.io/rust-ru/course.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Язык Rust по-русски">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:url" content="https://un1t-h.github.io/rust-ru/course.html">
+<meta property="og:title" content="Язык Rust с нуля — курс на русском">
+<meta property="og:image" content="https://un1t-h.github.io/rust-ru/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#B7410E">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%23B7410E'/><text x='16' y='24' font-family='monospace' font-size='22' font-weight='bold' fill='%23ffffff' text-anchor='middle'>R</text></svg>">
+<meta property="og:description" content="Бесплатный курс по языку программирования Rust на русском языке: 50 глав от установки до собственного проекта. Владение, заимствование, трейты, многопоточность, unsafe и async.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F5F5F5; --card:#FFFFFF; --ink:#171717; --muted:#6E6E6E; --rule:#E2E2E2;
+  --accent:#B7410E; --accent-soft:#F7E9E1;
+  --code-bg:#16191D; --code-ink:#D8DEE6;
+  --sans:"IBM Plex Sans",system-ui,sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+  --sidebar:310px;
+}
+*{box-sizing:border-box}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important;scroll-behavior:auto!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.62 var(--sans);-webkit-font-smoothing:antialiased}
+
+/* ---------- Оглавление ---------- */
+#toc{
+  position:fixed;inset:0 auto 0 0;width:var(--sidebar);background:var(--card);
+  border-right:1px solid var(--rule);overflow-y:auto;padding:24px 0 60px;z-index:40;
+  overscroll-behavior:contain;
+}
+.brand{padding:0 22px 18px;border-bottom:1px solid var(--rule)}
+.brand .back{font:500 11px var(--mono);color:var(--muted);text-decoration:none;letter-spacing:.05em}
+.brand .back:hover{color:var(--ink)}
+.brand .eyebrow{font:500 10px/1 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin-top:14px}
+.brand h1{font:700 30px/0.95 var(--cond);letter-spacing:-.02em;margin:10px 0 0}
+.brand .sub{font-size:12.5px;color:var(--muted);margin-top:7px;line-height:1.4}
+
+.searchbox{padding:14px 16px 12px;border-bottom:1px solid var(--rule);position:relative}
+#q{
+  width:100%;font:400 13.5px var(--sans);padding:9px 30px 9px 11px;
+  border:1px solid var(--rule);border-radius:3px;background:#FAFAFA;color:var(--ink);
+}
+#q:focus{outline:none;border-color:var(--accent);background:#fff}
+.searchbox .kbd{
+  position:absolute;right:26px;top:23px;font:500 10px var(--mono);color:#B4B4B4;
+  border:1px solid var(--rule);border-radius:2px;padding:2px 4px;pointer-events:none;background:#fff;
+}
+#q:focus + .kbd{display:none}
+#hits{font:500 11px var(--mono);color:var(--muted);padding:8px 22px 0;display:none}
+#hits.on{display:block}
+
+.part-label{font:600 10px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);padding:20px 22px 8px}
+#toc-list a{
+  display:flex;gap:11px;align-items:baseline;padding:7px 22px;text-decoration:none;color:#333;
+  font-size:14.2px;line-height:1.35;border-left:3px solid transparent;
+}
+#toc-list a .n{font:500 11px var(--mono);color:#A8A8A8;flex:none;width:20px}
+#toc-list a:hover{background:#FAFAFA;color:var(--ink)}
+#toc-list a.on{background:var(--accent-soft);border-left-color:var(--accent);color:var(--accent);font-weight:500}
+#toc-list a.on .n{color:var(--accent)}
+#toc-list a.done .n::after{content:"·";margin-left:2px;color:var(--accent)}
+#toc-list a.hide{display:none}
+#toc-list .part-label.hide{display:none}
+
+.progress{margin:22px 22px 0;padding-top:16px;border-top:1px solid var(--rule)}
+.progress .bar{height:4px;background:#EDEDED;border-radius:2px;overflow:hidden}
+.progress .bar i{display:block;height:100%;background:var(--accent);width:0;transition:width .25s}
+.progress .txt{font:500 10.5px var(--mono);color:var(--muted);margin-top:7px;letter-spacing:.06em}
+.progress button{
+  margin-top:10px;font:500 11px var(--sans);background:none;border:1px solid var(--rule);
+  color:var(--muted);padding:5px 9px;border-radius:3px;cursor:pointer;
+}
+.progress button:hover{border-color:#B0B0B0;color:var(--ink)}
+
+/* ---------- Контент ---------- */
+main{margin-left:var(--sidebar);padding:0 0 100px}
+.sheet{max-width:780px;margin:0 auto;padding:0 32px}
+.ch{display:none;padding-top:52px}
+.ch.show{display:block;animation:in .18s ease-out}
+@keyframes in{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+.ch-meta{display:flex;align-items:center;gap:12px;font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);flex-wrap:wrap}
+.ch-meta .num{background:var(--ink);color:#fff;padding:5px 8px;border-radius:2px;letter-spacing:.05em}
+h2{font:700 clamp(30px,5vw,44px)/1.06 var(--cond);letter-spacing:-.02em;margin:16px 0 6px}
+h3{font:600 21px/1.25 var(--cond);letter-spacing:-.01em;margin:38px 0 10px}
+h4{font:600 15px/1.3 var(--sans);margin:26px 0 8px}
+p{margin:0 0 15px}
+ul,ol{margin:0 0 15px;padding-left:22px}
+li{margin-bottom:6px}
+a{color:var(--accent)}
+b,strong{font-weight:600}
+code{font:500 13.5px var(--mono);background:#EAEAEA;padding:1px 5px;border-radius:3px;word-break:break-word}
+pre{
+  background:var(--code-bg);color:var(--code-ink);border-radius:4px;
+  padding:16px 18px;overflow-x:auto;margin:0 0 18px;font-size:13.2px;line-height:1.62;
+  tab-size:4;
+}
+pre code{background:none;padding:0;font-weight:400;color:inherit;font-size:inherit;white-space:pre}
+pre .cmt{color:#6C7580;font-style:italic}
+pre .str{color:#9DD28B}
+pre .pp{color:#C99BE0}
+pre .kw{color:#6FB4E8}
+pre .typ{color:#E8C07A}
+pre .num{color:#E8A0A0}
+pre .fn{color:#7FD1C4}
+pre .out{color:#8B949E}
+pre .life{color:#E8A0A0}
+.filename{
+  font:500 11.5px var(--mono);color:var(--muted);background:#E9E9E9;
+  display:inline-block;padding:4px 9px;border-radius:3px 3px 0 0;
+}
+.filename + pre{border-radius:0 4px 4px 4px}
+.runline{
+  font:500 11.5px var(--mono);color:var(--muted);margin:-12px 0 18px;padding-left:2px;
+}
+
+.note,.warn,.tip,.why{border-left:3px solid;padding:13px 16px;margin:0 0 18px;font-size:14.6px;border-radius:0 3px 3px 0}
+.note{border-color:var(--accent);background:var(--accent-soft)}
+.warn{border-color:#BE2137;background:#FCEDEE}
+.tip{border-color:#00752C;background:#EAF4EC}
+.why{border-color:#8A5A00;background:#FAF2E2}
+.note p:last-child,.warn p:last-child,.tip p:last-child,.why p:last-child{margin-bottom:0}
+.note b,.warn b,.tip b,.why b{font-weight:600}
+.note pre,.warn pre,.tip pre,.why pre{margin-top:10px;font-size:12.5px}
+
+table{border-collapse:collapse;width:100%;margin:0 0 18px;font-size:14.2px}
+th,td{border:1px solid var(--rule);padding:8px 11px;text-align:left;vertical-align:top}
+th{background:#F0F0F0;font-weight:600;font-size:13px}
+td code{font-size:12.8px}
+.tbl-scroll{overflow-x:auto;margin:0 0 18px}
+.tbl-scroll table{margin:0;min-width:520px}
+
+.task{border:1px solid var(--rule);background:var(--card);border-radius:3px;padding:16px 18px;margin:30px 0 0}
+.task .h{font:600 11px/1 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin-bottom:9px}
+.task ul,.task ol{margin-bottom:0}
+
+.terms{border:1px solid var(--rule);background:var(--card);border-radius:3px;padding:4px 18px 14px;margin:26px 0 18px}
+.terms .h{font:600 11px/1 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--muted);margin:14px 0 10px}
+.terms dl{margin:0}
+.terms dt{font:500 13.5px var(--mono);color:var(--accent);margin-top:10px}
+.terms dd{margin:2px 0 0;font-size:14.4px;color:#3A3A3A}
+
+.pager{display:flex;justify-content:space-between;gap:14px;margin:52px 0 0;padding-top:22px;border-top:1px solid var(--rule)}
+.pager button{
+  font:500 14px var(--sans);background:var(--card);border:1px solid var(--rule);color:var(--ink);
+  padding:11px 16px;border-radius:3px;cursor:pointer;max-width:47%;text-align:left;line-height:1.3;
+}
+.pager button:hover:not(:disabled){border-color:#B0B0B0}
+.pager button:disabled{opacity:.35;cursor:default}
+.pager button span{display:block;font:500 10px var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.pager .next{text-align:right}
+
+mark{background:#FFF3A8;color:inherit;padding:0 1px;border-radius:2px}
+
+/* ---------- Мобильный ---------- */
+#burger{
+  display:none;position:fixed;top:12px;left:12px;z-index:60;
+  background:var(--card);border:1px solid var(--rule);border-radius:3px;
+  padding:9px 13px;font:600 13px var(--sans);cursor:pointer;box-shadow:0 1px 4px rgba(0,0,0,.08);
+}
+#scrim{display:none;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:35}
+@media (max-width:900px){
+  body{font-size:15.5px}
+  #burger{display:block}
+  #scrim.open{display:block}
+  #toc{transform:translateX(-100%);transition:transform .2s;width:296px;box-shadow:2px 0 16px rgba(0,0,0,.1)}
+  #toc.open{transform:none}
+  main{margin-left:0}
+  .sheet{padding:0 18px}
+  .ch{padding-top:64px}
+  pre{font-size:12.2px;padding:14px}
+  .pager button{max-width:48%;padding:10px 12px;font-size:13px}
+  table{font-size:13.4px}
+}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+
+<button id="burger" aria-label="Оглавление">☰ Главы</button>
+<div id="scrim"></div>
+
+<nav id="toc">
+  <div class="brand">
+    <a class="back" href="index.html">← rust-ru</a>
+    <div class="eyebrow">Курс · Язык Rust · edition 2024</div>
+    <h1>Язык Rust<br>с нуля</h1>
+    <div class="sub">Пятьдесят глав: от «что такое владение» до своего проекта на несколько файлов.</div>
+  </div>
+  <div class="searchbox">
+    <input id="q" type="search" placeholder="Поиск по курсу" autocomplete="off" spellcheck="false" aria-label="Поиск по курсу">
+    <span class="kbd">/</span>
+    <div id="hits"></div>
+  </div>
+  <div id="toc-list"></div>
+  <div class="progress">
+    <div class="bar"><i id="pbar"></i></div>
+    <div class="txt" id="ptxt">0 из 50 прочитано</div>
+    <button id="preset">Сбросить прогресс</button>
+  </div>
+</nav>
+
+<main>
+<div class="sheet" id="sheet">

@@ -1,0 +1,163 @@
+<article class="ch" id="ch37" data-part="Часть VIII · Многопоточность и async" data-title="Async/await: будущее без блокировок">
+<div class="ch-meta"><span class="num">37</span><span>Часть VIII · Многопоточность и async</span></div>
+<h2>Async/await: будущее без блокировок</h2>
+
+<p>Потоки — для параллельных вычислений. Но когда задача — ждать сеть или диск (тысячи соединений, каждый почти всё время ждёт), поток на каждое соединение расточителен. <b>Async</b> решает это: один поток обслуживает тысячи задач, переключаясь между ними в моменты ожидания. Это кооперативная многозадачность.</p>
+
+<h3>Future и ленивость</h3>
+
+<p><code>async fn</code> возвращает <b>Future</b> — описание вычисления, которое ещё не выполнено. Future ленив: ничего не происходит, пока его не начнут опрашивать (poll) или не применят <code>.await</code>:</p>
+
+<pre><code>async fn fetch() -> i32 {
+    42
+}
+
+fn main() {
+    let future = fetch();   // ничего не выполнилось
+    // чтобы получить результат, нужен .await внутри async-контекста
+}</code></pre>
+
+<p>В стандартной библиотеке есть <code>Future</code> и синтаксис, но <b>нет исполнителя</b> (executor). Исполнитель — внешний крейт: <code>tokio</code> (стандарт индустрии), <code>async-std</code>, <code>smol</code>. Он крутит цикл poll и двигает задачи.</p>
+
+<h3>tokio: первый async</h3>
+
+<div class="filename">Cargo.toml</div>
+<pre><code>[dependencies]
+tokio = { version = "1", features = ["full"] }</code></pre>
+
+<div class="filename">src/main.rs</div>
+<pre><code>#[tokio::main]
+async fn main() {
+    let result = fetch().await;
+    println!("{result}");
+}
+
+async fn fetch() -> i32 {
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    42
+}</code></pre>
+
+<p><code>#[tokio::main]</code> разворачивается в обычный main, который запускает tokio-исполнитель и блокирует на вашей async-функции. <code>.await</code> приостанавливает текущую задачу, пока Future не готов, не блокируя поток.</p>
+
+<h3>Параллельные задачи: spawn и join</h3>
+
+<pre><code>#[tokio::main]
+async fn main() {
+    let a = tokio::spawn(async { work(1).await });
+    let b = tokio::spawn(async { work(2).await });
+    let (ra, rb) = tokio::join!(a, b);
+    println!("{} {}", ra.unwrap(), rb.unwrap());
+}
+
+async fn work(id: i32) -> i32 {
+    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+    id * 10
+}</code></pre>
+
+<p><code>tokio::spawn</code> запускает задачу на исполнителе (возвращает JoinHandle). <code>tokio::join!</code> ждёт несколько future <b>параллельно</b> в одной задаче. Тысячи таких задач живут на нескольких потоках.</p>
+
+<h3>join! против spawn</h3>
+
+<ul>
+<li><code>join!(f1, f2)</code> — конкурентно в <b>одной</b> задаче, без перемещения между потоками. Дёшево.</li>
+<li><code>spawn</code> — отдельная задача, может уйти на другой поток. Требует <code>Send + 'static</code>.</li>
+</ul>
+
+<h3>select!: кто первый</h3>
+
+<pre><code>use tokio::time::{sleep, Duration};
+
+#[tokio::main]
+async fn main() {
+    tokio::select! {
+        _ = sleep(Duration::from_millis(100)) => println!("таймаут"),
+        v = async { 42 } => println!("результат: {v}"),
+    }
+}</code></pre>
+
+<p><code>select!</code> ждёт несколько future и выполняет ветку того, кто готов первым; остальные отменяются. Основа таймаутов и гонок.</p>
+
+<h3>Таймауты</h3>
+
+<pre><code>use tokio::time::{timeout, Duration};
+
+#[tokio::main]
+async fn main() {
+    let result = timeout(Duration::from_millis(50), async {
+        sleep(Duration::from_millis(100)).await;
+        42
+    }).await;
+    println!("{result:?}");   // Err(Elapsed) — не успели
+}</code></pre>
+
+<h3>Блокирующий код в async</h3>
+
+<div class="warn"><b>Не блокируйте исполнитель.</b> <code>std::thread::sleep</code>, тяжёлые вычисления или синхронный IO внутри async блокируют весь поток исполнителя и тормозят все задачи. Для блокирующей работы используйте <code>tokio::task::spawn_blocking</code> (выносит на отдельный пул потоков) или async-аналоги (<code>tokio::time::sleep</code>, <code>tokio::fs</code>).</div>
+
+<pre><code>#[tokio::main]
+async fn main() {
+    let result = tokio::task::spawn_blocking(|| {
+        // тяжёлое синхронное вычисление
+        (0..1_000_000).sum::<u64>()
+    }).await.unwrap();
+    println!("{result}");
+}</code></pre>
+
+<h3>Потоки (streams)</h3>
+
+<p>Асинхронный аналог итератора — <code>Stream</code> (из крейта <code>futures</code> или <code>tokio-stream</code>): выдаёт элементы по мере готовности.</p>
+
+<pre><code>use tokio_stream::StreamExt;
+
+#[tokio::main]
+async fn main() {
+    let mut stream = tokio_stream::iter(vec![1, 2, 3]);
+    while let Some(x) = stream.next().await {
+        println!("{x}");
+    }
+}</code></pre>
+
+<h3>Async против потоков: когда что</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th>Потоки</th><th>Async</th></tr>
+<tr><td>Модель</td><td>вытесняющая (ОС)</td><td>кооперативная (.await)</td></tr>
+<tr><td>Цена задачи</td><td>~МБ стека, системный вызов</td><td>~сотни байт, без syscall</td></tr>
+<tr><td>Масштаб</td><td>сотни–тысячи</td><td>сотни тысяч</td></tr>
+<tr><td>Лучше для</td><td>CPU-параллелизм</td><td>IO-ожидание, сеть</td></tr>
+<tr><td>Сложность</td><td>проще</td><td>Send, lifetime, отмена</td></tr>
+</table>
+</div>
+
+<div class="tip"><b>Не используйте async везде.</b> Для CPU-задач потоки (или rayon) проще и быстрее. Async оправдан, когда много одновременного ожидания: серверы, клиенты, прокси. Смешивать можно: async-сеть + spawn_blocking для вычислений.</div>
+
+<h3>Подводные камни</h3>
+
+<ul>
+<li><b>Send-границы.</b> Future, пересекающий .await и уходящий в spawn, должен быть Send. Rc и RefCell внутри async — частая ошибка.</li>
+<li><b>Отмена.</b> Future, брошенный до завершения, просто перестаёт опрашиваться. Деструкторы выполняются, но «доделать» он не может.</li>
+<li><b>Цвета функций.</b> Async заразен: вызывающий тоже должен быть async. Это меняет архитектуру.</li>
+</ul>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Future</dt><dd>Ленивое описание асинхронного вычисления.</dd>
+<dt>async / await</dt><dd>Синтаксис: async fn возвращает Future, .await приостанавливает.</dd>
+<dt>executor</dt><dd>Исполнитель, опрашивающий future (tokio).</dd>
+<dt>spawn / join! / select!</dt><dd>Запуск задачи / ожидание нескольких / первый готовый.</dd>
+<dt>Stream</dt><dd>Асинхронный итератор.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите async-функцию с tokio::time::sleep и дождитесь её.</li>
+<li>Запустите три задачи через spawn и соберите результаты через join!.</li>
+<li>Сделайте таймаут через timeout и обработайте Err.</li>
+<li>Вынесите тяжёлое вычисление в spawn_blocking.</li>
+<li>Объясните, почему std::thread::sleep внутри async — плохая идея.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

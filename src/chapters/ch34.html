@@ -1,0 +1,140 @@
+<article class="ch" id="ch34" data-part="Часть VIII · Многопоточность и async" data-title="Потоки: spawn, join, move">
+<div class="ch-meta"><span class="num">34</span><span>Часть VIII · Многопоточность и async</span></div>
+<h2>Потоки: spawn, join, move</h2>
+
+<p>Rust поддерживает нативные потоки ОС через <code>std::thread</code>. Главное отличие от C: система типов не даёт вам устроить гонку данных. То, что в C++ было бы UB, здесь не скомпилируется. Эта глава — как запускать потоки и передавать им данные; следующая — как синхронизировать.</p>
+
+<h3>spawn и join</h3>
+
+<pre><code>use std::thread;
+
+fn main() {
+    let handle = thread::spawn(|| {
+        println!("привет из потока");
+        42
+    });
+    println!("привет из main");
+    let result = handle.join().unwrap();
+    println!("поток вернул {result}");
+}</code></pre>
+
+<p><code>spawn</code> принимает замыкание и возвращает <code>JoinHandle</code>. <code>join()</code> блокирует текущий поток до завершения дочернего и возвращает его результат (или ошибку, если поток паниковал).</p>
+
+<h3>move: передача данных в поток</h3>
+
+<p>Замыкание потока должно быть <code>'static</code>: поток может пережить создателя, поэтому ссылки на локальные данные запрещены. Данные передают владением через <code>move</code>:</p>
+
+<pre><code>use std::thread;
+
+fn main() {
+    let data = vec![1, 2, 3];
+    let handle = thread::spawn(move || {
+        println!("сумма: {}", data.iter().sum::<i32>());
+    });
+    // println!("{data:?}");  // ошибка: data перемещена в поток
+    handle.join().unwrap();
+}</code></pre>
+
+<p>Без <code>move</code> замыкание захватило бы <code>data</code> по ссылке, а ссылка не <code>'static</code> — компилятор запретит. <code>move</code> отдаёт владение потоку.</p>
+
+<h3>Несколько потоков</h3>
+
+<pre><code>use std::thread;
+
+fn main() {
+    let mut handles = vec![];
+    for i in 0..4 {
+        handles.push(thread::spawn(move || {
+            i * i
+        }));
+    }
+    let squares: Vec&lt;i32&gt; = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    println!("{squares:?}"); // [0, 1, 4, 9]
+}</code></pre>
+
+<h3>Scoped threads: заимствование без 'static</h3>
+
+<p>С Rust 1.63 есть <code>thread::scope</code>: потоки, которые гарантированно завершаются до конца области, поэтому могут <b>заимствовать</b> локальные данные:</p>
+
+<pre><code>use std::thread;
+
+fn main() {
+    let data = vec![1, 2, 3, 4];
+    let sum = thread::scope(|s| {
+        let left = s.spawn(|| data[..2].iter().sum::<i32>());
+        let right = s.spawn(|| data[2..].iter().sum::<i32>());
+        left.join().unwrap() + right.join().unwrap()
+    });
+    println!("{sum}");        // 10
+    println!("{data:?}");     // data всё ещё наша
+}</code></pre>
+
+<p>Scope гарантирует join всех потоков до выхода, поэтому заимствование безопасно. Это удобнее и дешевле, чем Arc + move, когда потоки короткоживущие.</p>
+
+<h3>Настройка потока</h3>
+
+<pre><code>use std::thread;
+
+fn main() {
+    let builder = thread::Builder::new()
+        .name("worker".into())
+        .stack_size(4 * 1024 * 1024);   // 4 МБ стека
+    let handle = builder.spawn(|| {
+        println!("имя: {:?}", thread::current().name());
+    }).unwrap();
+    handle.join().unwrap();
+    println!("ядер: {}", thread::available_parallelism().unwrap());
+}</code></pre>
+
+<h3>Паника в потоке</h3>
+
+<p>Паника не роняет всю программу — она завершает только свой поток. <code>join()</code> вернёт <code>Err</code>, и вы решаете, что делать:</p>
+
+<pre><code>use std::thread;
+
+fn main() {
+    let h = thread::spawn(|| { panic!("ой"); });
+    match h.join() {
+        Ok(v) => println!("ok: {v:?}"),
+        Err(_) => println!("поток паниковал"),
+    }
+}</code></pre>
+
+<h3>Thread-local</h3>
+
+<pre><code>use std::cell::RefCell;
+
+thread_local! {
+    static COUNTER: RefCell&lt;u32&gt; = RefCell::new(0);
+}
+
+fn main() {
+    COUNTER.with(|c| *c.borrow_mut() += 1);
+    COUNTER.with(|c| println!("{}", c.borrow())); // 1
+}</code></pre>
+
+<p><code>thread_local!</code> — своя копия переменной в каждом потоке. Не нужно синхронизировать: у каждого потока своя.</p>
+
+<div class="note"><b>Гонки данных невозможны.</b> Чтобы передать данные в поток, тип должен быть <code>Send</code>; чтобы разделить ссылку между потоками — <code>Sync</code>. <code>Rc</code> не Send, поэтому его нельзя отдать в поток (компилятор запретит). <code>RefCell</code> не Sync. Эти маркеры — часть системы типов, и они ловят гонки при компиляции. Подробно — глава 35.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>spawn / join</dt><dd>Запуск потока / ожидание завершения с результатом.</dd>
+<dt>JoinHandle</dt><dd>Дескриптор потока.</dd>
+<dt>move closure</dt><dd>Замыкание, забирающее данные владением (нужно для 'static).</dd>
+<dt>scoped thread</dt><dd>Поток в области, может заимствовать локальные данные.</dd>
+<dt>thread_local!</dt><dd>Переменная со своей копией в каждом потоке.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Запустите поток, возвращающий число, и дождитесь его через join.</li>
+<li>Передайте Vec в поток через move и посчитайте сумму.</li>
+<li>Разбейте вектор на части и посчитайте сумму параллельно через scoped threads.</li>
+<li>Создайте именованный поток с увеличенным стеком.</li>
+<li>Поймайте панику потока через join и обработайте Err.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

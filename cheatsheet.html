@@ -1,0 +1,690 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Язык Rust — шпаргалка на русском</title>
+<meta name="description" content="Шпаргалка по Rust на русском: синтаксис, владение и заимствование, типы, Option/Result, итераторы, трейты, многопоточность, cargo, форматирование и коды ошибок компилятора.">
+<link rel="canonical" href="https://un1t-h.github.io/rust-ru/cheatsheet.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Язык Rust по-русски">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:url" content="https://un1t-h.github.io/rust-ru/cheatsheet.html">
+<meta property="og:title" content="Язык Rust — шпаргалка на русском">
+<meta property="og:image" content="https://un1t-h.github.io/rust-ru/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#7A2E4E">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%237A2E4E'/><text x='16' y='24' font-family='monospace' font-size='20' font-weight='bold' fill='%23ffffff' text-anchor='middle'>§</text></svg>">
+<meta property="og:description" content="Шпаргалка по Rust на русском: синтаксис, владение и заимствование, типы, Option/Result, итераторы, трейты, многопоточность, cargo, форматирование и коды ошибок компилятора.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F5F5F5; --card:#FFFFFF; --ink:#171717; --muted:#6E6E6E; --rule:#E2E2E2;
+  --accent:#7A2E4E;
+  --code-bg:#16191D; --code-ink:#D8DEE6;
+  --sans:"IBM Plex Sans",system-ui,sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:140px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1240px;margin:0 auto;padding:0 20px}
+
+header{padding:52px 0 24px}
+.back{font:500 11px var(--mono);color:var(--muted);text-decoration:none;letter-spacing:.05em}
+.back:hover{color:var(--ink)}
+.kicker{font:500 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:16px}
+h1{font:700 clamp(40px,8vw,80px)/0.9 var(--cond);letter-spacing:-.02em;margin:14px 0 0}
+h1 .dim{color:var(--muted);font-weight:600}
+.lede{margin:16px 0 0;max-width:62ch;color:#3A3A3A}
+.lede code{font:500 13px var(--mono);background:#E9E9E9;padding:1px 5px;border-radius:3px}
+
+.bar{
+  position:sticky;top:0;z-index:20;background:rgba(245,245,245,.94);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--rule);padding:12px 0 10px;margin-top:24px;
+}
+.searchrow{display:flex;gap:12px;align-items:center}
+#q{flex:1;font:400 15px var(--sans);padding:11px 14px;border:1px solid var(--rule);border-radius:4px;background:var(--card);color:var(--ink)}
+#q:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(122,46,78,.1)}
+#count{font:500 12px var(--mono);color:var(--muted);white-space:nowrap;letter-spacing:.04em}
+.hint{font:500 10.5px var(--mono);color:#A8A8A8;border:1px solid var(--rule);border-radius:2px;padding:3px 6px;background:#fff}
+#nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{text-decoration:none;color:#3A3A3A;font:500 12.5px var(--sans);background:var(--card);border:1px solid var(--rule);border-radius:3px;padding:5px 10px;white-space:nowrap}
+.chip:hover{border-color:#B0B0B0;color:var(--ink)}
+
+main{padding:14px 0 90px;column-count:2;column-gap:20px}
+@media (max-width:980px){ main{column-count:1} }
+
+.card{break-inside:avoid;background:var(--card);border:1px solid var(--rule);border-radius:4px;padding:0 0 14px;margin:0 0 20px;display:inline-block;width:100%;overflow:hidden}
+.card[hidden]{display:none}
+.card > h2{font:600 12px/1 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:#fff;background:var(--accent);margin:0;padding:11px 16px}
+.card > h3{font:600 17px/1.2 var(--cond);letter-spacing:-.01em;margin:18px 16px 8px;color:var(--ink)}
+.card p{margin:0 16px 12px;font-size:14px;color:#454545}
+.card p code, .card li code, td code, th code{font:500 12.6px var(--mono);background:#EDEDED;padding:1px 5px;border-radius:3px}
+.card ul,.card ol{margin:0 16px 12px;padding-left:20px;font-size:14px;color:#454545}
+.card li{margin-bottom:4px}
+
+pre{background:var(--code-bg);color:var(--code-ink);border-radius:3px;margin:0 16px 12px;padding:12px 14px;overflow-x:auto;font:400 12.5px/1.6 var(--mono);tab-size:4}
+pre code{background:none;padding:0;color:inherit;font:inherit;white-space:pre}
+pre .cmt{color:#6C7580;font-style:italic}
+pre .str{color:#9DD28B}
+pre .pp{color:#C99BE0}
+pre .kw{color:#6FB4E8}
+pre .typ{color:#E8C07A}
+pre .num{color:#E8A0A0}
+pre .fn{color:#7FD1C4}
+pre .life{color:#E8A0A0}
+pre.plain{color:#9AA4B0}
+
+table{border-collapse:collapse;width:calc(100% - 32px);margin:0 16px 12px;font-size:13.2px}
+th,td{border:1px solid #EAEAEA;padding:5px 9px;text-align:left;vertical-align:top}
+th{background:#F4F4F4;font-weight:600;font-size:11.5px;letter-spacing:.03em;text-transform:uppercase;color:#555}
+tr[hidden]{display:none}
+td:first-child{white-space:nowrap}
+td.wrap-ok:first-child{white-space:normal}
+
+.warn,.tip{margin:0 16px 12px;padding:10px 13px;border-left:3px solid;font-size:13.4px;border-radius:0 3px 3px 0}
+.warn{border-color:#BE2137;background:#FCEDEE}
+.tip{border-color:#00752C;background:#EAF4EC}
+.warn b,.tip b{font-weight:600}
+
+.empty{background:var(--card);border:1px dashed #CFCFCF;border-radius:4px;padding:34px;text-align:center;color:var(--muted);margin:0 0 20px}
+.empty b{display:block;font:700 20px var(--cond);color:var(--ink);margin-bottom:6px}
+
+footer{margin-top:20px;padding:24px 0 60px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted)}
+footer a{color:var(--ink)}
+
+@media (max-width:760px){
+  header{padding-top:36px}
+  .searchrow .hint{display:none}
+  html{scroll-padding-top:170px}
+  table{font-size:12.4px}
+  pre{font-size:11.8px}
+}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="back" href="index.html">← rust-ru</a>
+  <div class="kicker">Шпаргалка · Синтаксис Rust · edition 2024</div>
+  <h1>Шпаргалка <span class="dim">по Rust</span></h1>
+  <p class="lede">Всё, что забывается: правила владения и заимствования, типы, <code>Option</code>/<code>Result</code>, итераторы, трейты, многопоточность, команды <code>cargo</code>, спецификаторы формата и коды ошибок компилятора. Поиск по всему содержимому — наберите «move», «unwrap», «мьютекс» или «E0382».</p>
+</header>
+
+<div class="bar">
+  <div class="searchrow">
+    <input id="q" type="search" placeholder="Поиск: move, &mut, unwrap, E0502, cargo…" autocomplete="off" spellcheck="false" aria-label="Поиск по шпаргалке">
+    <span class="hint">/</span>
+    <span id="count"></span>
+  </div>
+  <div id="nav"></div>
+</div>
+
+<main id="main">
+
+<section class="card" id="skeleton" data-name="Скелет и сборка">
+<h2>Скелет программы и сборка</h2>
+<pre><code>fn main() {
+    println!("Привет, мир!");
+}</code></pre>
+<pre class="sh"><code>cargo new hello        # создать проект
+cargo run              # собрать и запустить
+cargo build --release  # релиз
+cargo check            # быстрая проверка
+cargo test             # тесты
+cargo clippy           # линтер
+cargo fmt              # форматирование</code></pre>
+<h3>Структура проекта</h3>
+<pre class="plain"><code>hello/
+├── Cargo.toml   # манифест
+├── Cargo.lock   # версии (коммитить для бинарников)
+├── src/main.rs  # бинарник
+├── src/lib.rs   # библиотека
+└── target/      # сборка (не коммитить)</code></pre>
+<div class="tip"><b>rustc напрямую:</b> <code>rustc --edition 2024 main.rs -o app</code>. Для одного файла; дальше — Cargo.</div>
+</section>
+
+<section class="card" id="vars" data-name="Переменные и типы">
+<h2>Переменные и типы</h2>
+<pre><code>let x = 5;          // неизменяемая, i32
+let mut y = 5;      // изменяемая
+let z: u8 = 255;    // аннотация типа
+const MAX: u32 = 100_000;
+static LANG: &str = "Rust";
+let a = x;          // затенение (shadowing)
+let a = a + 1;      // можно сменить тип</code></pre>
+<table>
+<tr><th>Тип</th><th>Размер</th><th>Диапазон</th></tr>
+<tr><td><code>i8/u8</code></td><td>1</td><td>−128…127 / 0…255</td></tr>
+<tr><td><code>i32/u32</code></td><td>4</td><td>±2,1·10⁹ / 0…4,3·10⁹</td></tr>
+<tr><td><code>i64/u64</code></td><td>8</td><td>±9,2·10¹⁸</td></tr>
+<tr><td><code>isize/usize</code></td><td>8*</td><td>размер указателя</td></tr>
+<tr><td><code>f32/f64</code></td><td>4/8</td><td>IEEE 754</td></tr>
+<tr><td><code>bool</code></td><td>1</td><td>true/false</td></tr>
+<tr><td><code>char</code></td><td>4</td><td>Unicode-скаляр</td></tr>
+</table>
+<h3>Литералы</h3>
+<pre><code>42  42u8  0xff  0o77  0b1010  1_000_000
+3.14  2.5e-3  b'A'  'я'  "строка"
+let t = (1, "x", true);   // кортеж
+let a = [0; 5];           // массив [0,0,0,0,0]</code></pre>
+<div class="warn"><b>Ведущий ноль ≠ восьмеричное.</b> Восьмеричное — только <code>0o77</code>. Переполнение в dev — паника, в release — заворачивание.</div>
+</section>
+
+<section class="card" id="ownership" data-name="Владение">
+<h2>Владение (ownership)</h2>
+<ul>
+<li>У каждого значения <b>один владелец</b>.</li>
+<li>Владелец вышел из области — значение <b>освобождается</b> (drop).</li>
+<li>Присваивание/передача <b>перемещает</b> (move), старая переменная мертва.</li>
+</ul>
+<pre><code>let s1 = String::from("hi");
+let s2 = s1;        // move: s1 недействительна
+// println!("{s1}"); // ошибка E0382
+let s3 = s2.clone(); // глубокая копия, обе живы
+
+let a = 5; let b = a; // Copy: a жива (числа Copy)</code></pre>
+<table>
+<tr><th>Copy (копия)</th><th>Не Copy (move)</th></tr>
+<tr><td>числа, bool, char</td><td>String, Vec, Box</td></tr>
+<tr><td>&T, кортежи Copy</td><td>всё с Drop/кучей</td></tr>
+</table>
+<div class="tip"><b>Чинить move:</b> заимствовать <code>&s</code>, клонировать <code>.clone()</code>, вернуть владение, использовать до move.</div>
+</section>
+
+<section class="card" id="borrow" data-name="Заимствование">
+<h2>Заимствование (borrowing)</h2>
+<pre><code>fn read(s: &String) { }      // разделяемая, чтение
+fn edit(s: &mut String) { }  // исключительная, запись
+
+let mut s = String::from("hi");
+let r = &s;          // &T
+let m = &mut s;      // &mut T (нужен mut)</code></pre>
+<ul>
+<li>Либо <b>много &T</b>, либо <b>одна &mut T</b> — не вместе.</li>
+<li>Ссылка всегда валидна (висячих нет).</li>
+<li>Заимствование кончается на <b>последнем использовании</b> (NLL).</li>
+</ul>
+<div class="warn"><b>E0502:</b> нельзя &mut пока есть &. <b>E0499:</b> нельзя две &mut. <b>E0597:</b> данные не живут достаточно долго.</div>
+<pre><code>let mut v = vec![1,2,3];
+let first = &v[0];
+// v.push(4);   // E0502: first ещё жив
+println!("{first}");
+v.push(4);      // ок: first больше не используется</code></pre>
+</section>
+
+<section class="card" id="strings" data-name="Строки и срезы">
+<h2>Строки и срезы</h2>
+<table>
+<tr><th></th><th>String</th><th>&str</th></tr>
+<tr><td>Владение</td><td>да</td><td>нет</td></tr>
+<tr><td>Память</td><td>куча</td><td>вид</td></tr>
+<tr><td>Изменение</td><td>mut можно</td><td>нет</td></tr>
+</table>
+<pre><code>let mut s = String::from("привет");
+s.push_str(", мир"); s.push('!');
+let lit: &str = "литерал";
+let n = s.len();          // БАЙТЫ (12 для "привет")
+let c = s.chars().count(); // символы (6)
+let w = &s[0..2];          // "п" (байтовые границы!)
+let f = format!("{s}");</code></pre>
+<pre><code>fn sum(v: &[i32]) -> i32 { v.iter().sum() }
+sum(&vec![1,2,3]);  // Vec → &[i32]
+sum(&[1,2,3]);      // массив → &[i32]</code></pre>
+<div class="warn"><b>s[0] не компилируется.</b> Индексы строк байтовые; срез должен попадать на границу символа. Используйте <code>.chars().nth(0)</code>.</div>
+</section>
+
+<section class="card" id="flow" data-name="Управление потоком">
+<h2>Управление потоком</h2>
+<pre><code>let x = if n > 0 { "плюс" } else { "минус" };
+
+match n {
+    1 => "один",
+    2 | 3 => "два-три",
+    4..=9 => "много",
+    x if x < 0 => "минус",
+    _ => "остальное",
+}
+
+for i in 0..5 { }        // 0,1,2,3,4
+for i in 0..=5 { }       // 0..5 включительно
+while n > 0 { n -= 1; }
+loop { break; }          // бесконечный
+while let Some(x) = it.next() { }
+
+if let Some(v) = opt { }
+let Ok(n) = res else { return; };</code></pre>
+<div class="tip"><b>match исчерпывающ</b> — компилятор требует все варианты. <code>if</code>/<code>match</code>/<code>loop</code> — выражения, возвращают значение. Блок без <code>;</code> в конце = значение.</div>
+</section>
+
+<section class="card" id="option-result" data-name="Option и Result">
+<h2>Option и Result</h2>
+<pre><code>enum Option&lt;T&gt; { Some(T), None }
+enum Result&lt;T,E&gt; { Ok(T), Err(E) }
+
+let n: i32 = "42".parse()?;   // ? вернёт Err досрочно
+let v = opt.unwrap_or(0);
+let m = opt.map(|x| x * 2);</code></pre>
+<table>
+<tr><th>Метод</th><th>Option</th><th>Result</th></tr>
+<tr><td><code>unwrap()</code></td><td>паника на None</td><td>паника на Err</td></tr>
+<tr><td><code>unwrap_or(d)</code></td><td>или d</td><td>или d</td></tr>
+<tr><td><code>map(f)</code></td><td>Some→Some</td><td>Ok→Ok</td></tr>
+<tr><td><code>and_then(f)</code></td><td>цепочка Option</td><td>цепочка Result</td></tr>
+<tr><td><code>ok()</code> / <code>err()</code></td><td>—</td><td>→ Option</td></tr>
+<tr><td><code>ok_or(e)</code></td><td>→ Result</td><td>—</td></tr>
+</table>
+<div class="warn"><b>unwrap в продакшне — плохо.</b> На границах ввода возвращайте Result, не паникуйте (DoS).</div>
+</section>
+
+<section class="card" id="structs" data-name="Структуры и enum">
+<h2>Структуры и перечисления</h2>
+<pre><code>#[derive(Debug, Clone, PartialEq)]
+struct Point { x: i32, y: i32 }
+
+impl Point {
+    fn new(x: i32, y: i32) -> Self { Self { x, y } }
+    fn len(&self) -> f64 { /* ... */ 0.0 }
+    fn move_by(&mut self, dx: i32) { self.x += dx; }
+}
+
+enum Shape {
+    Circle(f64),
+    Rect { w: f64, h: f64 },
+}
+let p = Point::new(1, 2);
+let Point { x, y } = p;   // деструктуризация</code></pre>
+<table>
+<tr><th>derive</th><th>даёт</th></tr>
+<tr><td><code>Debug</code></td><td>{:?}</td></tr>
+<tr><td><code>Clone/Copy</code></td><td>копия</td></tr>
+<tr><td><code>PartialEq/Eq</code></td><td>==</td></tr>
+<tr><td><code>PartialOrd/Ord</code></td><td>&lt; сортировка</td></tr>
+<tr><td><code>Hash</code></td><td>ключ HashMap</td></tr>
+<tr><td><code>Default</code></td><td>::default()</td></tr>
+</table>
+</section>
+
+<section class="card" id="generics" data-name="Обобщения и трейты">
+<h2>Generics и трейты</h2>
+<pre><code>fn largest&lt;T: PartialOrd + Copy&gt;(v: &[T]) -> T { /*...*/ v[0] }
+struct Pair&lt;T&gt; { a: T, b: T }
+
+trait Area { fn area(&self) -> f64; }
+impl Area for Circle { fn area(&self) -> f64 { 3.14*self.0*self.0 } }
+
+fn f(x: &impl Area) { }       // статическая диспетчеризация
+fn g(x: &dyn Area) { }        // динамическая (vtable)
+let v: Vec&lt;Box&lt;dyn Area&gt;&gt; = vec![/*...*/];</code></pre>
+<table>
+<tr><th></th><th>&lt;T: Trait&gt;</th><th>dyn Trait</th></tr>
+<tr><td>Вызов</td><td>статический</td><td>через vtable</td></tr>
+<tr><td>Разные типы в Vec</td><td>нет</td><td>да</td></tr>
+<tr><td>Скорость</td><td>zero-cost</td><td>виртуальный</td></tr>
+</table>
+<div class="tip"><b>Turbofish:</b> <code>"42".parse::&lt;i32&gt;()</code>, <code>collect::&lt;Vec&lt;_&gt;&gt;()</code>. <b>Orphan rule:</b> нельзя чужой трейт для чужого типа — оберните в newtype.</div>
+</section>
+
+<section class="card" id="iterators" data-name="Итераторы">
+<h2>Итераторы</h2>
+<pre><code>let v = vec![1,2,3,4,5];
+let out: Vec&lt;i32&gt; = v.iter()
+    .filter(|x| *x % 2 == 0)
+    .map(|x| x * 10)
+    .collect();          // [20, 40]
+let s: i32 = v.iter().sum();
+for (i, x) in v.iter().enumerate() { }</code></pre>
+<table>
+<tr><th>Адаптеры (ленивые)</th><th>Потребители</th></tr>
+<tr><td>map filter filter_map</td><td>collect sum product</td></tr>
+<tr><td>enumerate zip chain</td><td>count fold reduce</td></tr>
+<tr><td>take skip rev peekable</td><td>find position any all</td></tr>
+<tr><td>flat_map inspect step_by</td><td>max min for_each last</td></tr>
+</table>
+<div class="tip"><b>iter() → &T, iter_mut() → &mut T, into_iter() → T.</b> Цепочки zero-cost: компилируются в цикл без промежуточных коллекций.</div>
+</section>
+
+<section class="card" id="collections" data-name="Коллекции">
+<h2>Коллекции</h2>
+<pre><code>let mut v = Vec::new(); v.push(1); v.pop();
+v.insert(0, 9); v.remove(0); v.retain(|&x| x>0);
+v.sort(); v.get(0); v.len();
+
+use std::collections::HashMap;
+let mut m = HashMap::new();
+m.insert("a", 1);
+*m.entry("b").or_insert(0) += 1;
+m.get("a"); m.contains_key("a");
+
+use std::collections::HashSet;
+let s: HashSet&lt;i32&gt; = [1,2,2,3].into_iter().collect();</code></pre>
+<table>
+<tr><th>Коллекция</th><th>Особенность</th></tr>
+<tr><td><code>Vec</code></td><td>растущий массив</td></tr>
+<tr><td><code>VecDeque</code></td><td>O(1) с обоих концов</td></tr>
+<tr><td><code>HashMap</code></td><td>O(1), без порядка</td></tr>
+<tr><td><code>BTreeMap</code></td><td>O(log n), с порядком, range</td></tr>
+<tr><td><code>HashSet</code></td><td>уникальные элементы</td></tr>
+</table>
+</section>
+
+<section class="card" id="smart" data-name="Умные указатели">
+<h2>Умные указатели</h2>
+<table>
+<tr><th>Тип</th><th>Зачем</th><th>Потоки</th></tr>
+<tr><td><code>Box&lt;T&gt;</code></td><td>куча, один владелец</td><td>да</td></tr>
+<tr><td><code>Rc&lt;T&gt;</code></td><td>подсчёт ссылок</td><td>нет</td></tr>
+<tr><td><code>Arc&lt;T&gt;</code></td><td>атомарный подсчёт</td><td>да</td></tr>
+<tr><td><code>RefCell&lt;T&gt;</code></td><td>изменяемость через &</td><td>нет</td></tr>
+<tr><td><code>Cell&lt;T&gt;</code></td><td>get/set для Copy</td><td>нет</td></tr>
+</table>
+<pre><code>let b = Box::new(5);
+let r = Rc::new(vec![1,2]); let r2 = Rc::clone(&r);
+let a = Arc::new(Mutex::new(0));
+let c = RefCell::new(5); *c.borrow_mut() += 1;
+// Rc<RefCell<T>> — разделяемое изменение (один поток)
+// Arc<Mutex<T>> — то же для потоков</code></pre>
+<div class="warn"><b>RefCell проверяет в рантайме</b> — конфликт заимствований = паника, а не ошибка компиляции. Циклы Rc утекают — используйте Weak.</div>
+</section>
+
+<section class="card" id="threads" data-name="Многопоточность">
+<h2>Многопоточность</h2>
+<pre><code>use std::thread;
+let h = thread::spawn(move || { 42 });
+let r = h.join().unwrap();
+
+use std::sync::{Arc, Mutex};
+let c = Arc::new(Mutex::new(0));
+let cc = Arc::clone(&c);
+thread::spawn(move || { *cc.lock().unwrap() += 1; });
+
+use std::sync::mpsc;
+let (tx, rx) = mpsc::channel();
+tx.send(1).unwrap(); let v = rx.recv().unwrap();
+
+// scoped threads — можно заимствовать:
+thread::scope(|s| { s.spawn(|| data.len()); });</code></pre>
+<table>
+<tr><th>Send</th><th>Sync</th></tr>
+<tr><td>можно передать в поток</td><td>можно разделить &T</td></tr>
+<tr><td>Rc — нет</td><td>RefCell — нет</td></tr>
+</table>
+<div class="tip"><b>Атомарные:</b> <code>AtomicUsize::fetch_add(1, Ordering::Relaxed)</code>. Для флагов — Release/Acquire. Гонки данных исключены типами.</div>
+<p><code>Mutex</code> — мьютекс (взаимное исключение): данные внутри, страж <code>lock()</code> снимает блокировку при drop. <code>RwLock</code> — читатели-писатель. Каналы mpsc — передача сообщений вместо общей памяти.</p>
+</section>
+
+<section class="card" id="async" data-name="Async">
+<h2>Async / await</h2>
+<pre><code>// Cargo.toml: tokio = { version="1", features=["full"] }
+#[tokio::main]
+async fn main() {
+    let r = fetch().await;
+    let (a, b) = tokio::join!(task1(), task2());
+}
+async fn fetch() -> i32 {
+    tokio::time::sleep(Duration::from_millis(10)).await;
+    42
+}
+let h = tokio::spawn(async { work().await });
+tokio::select! { _ = sleep(d) => {}, v = work() => {} }</code></pre>
+<div class="warn"><b>Не блокируйте исполнитель.</b> std::thread::sleep и тяжёлые вычисления внутри async тормозят все задачи. Используйте <code>spawn_blocking</code> и async-аналоги IO.</div>
+<div class="tip"><b>Async — для IO-ожидания</b> (сеть, тысячи соединений). Для CPU-параллелизма — потоки или rayon.</div>
+</section>
+
+<section class="card" id="modules" data-name="Модули и Cargo">
+<h2>Модули и видимость</h2>
+<pre><code>mod garden;              // src/garden.rs
+pub mod veg { pub fn f() {} }
+use crate::garden::veg::f;
+pub use internal::helper; // реэкспорт
+
+pub struct S { pub a: i32, b: i32 } // b приватно</code></pre>
+<table>
+<tr><th>Видимость</th><th>Кто видит</th></tr>
+<tr><td>(без pub)</td><td>модуль и потомки</td></tr>
+<tr><td><code>pub</code></td><td>все</td></tr>
+<tr><td><code>pub(crate)</code></td><td>весь крейт</td></tr>
+<tr><td><code>pub(super)</code></td><td>родитель</td></tr>
+</table>
+<h3>Cargo.toml</h3>
+<pre><code>[dependencies]
+serde = { version = "1", features = ["derive"] }
+[dev-dependencies]
+proptest = "1"
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"</code></pre>
+<pre class="sh"><code>cargo add serde --features derive
+cargo tree            # зависимости
+cargo update          # обновить
+cargo build --features foo
+cargo test -- --nocapture</code></pre>
+</section>
+
+<section class="card" id="tests" data-name="Тесты">
+<h2>Тестирование</h2>
+<pre><code>#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn it_works() { assert_eq!(add(2,3), 5); }
+    #[test]
+    #[should_panic(expected = "ноль")]
+    fn panics() { divide(1, 0); }
+    #[test]
+    fn with_result() -> Result&lt;(), E&gt; { Ok(()) }
+}</code></pre>
+<pre class="sh"><code>cargo test                 # все
+cargo test name            # фильтр
+cargo test -- --nocapture  # с println
+cargo test --doc           # doc-тесты</code></pre>
+<div class="tip"><b>Модульные</b> — в src, видят приватное. <b>Интеграционные</b> — в tests/, только публичный API. <b>Doc-тесты</b> — блоки ``` в /// комментариях.</div>
+</section>
+
+<section class="card" id="unsafe" data-name="unsafe и FFI">
+<h2>unsafe и FFI</h2>
+<pre><code>let mut x = 5;
+let p = &mut x as *mut i32;
+unsafe { *p += 1; }       // разыменование — unsafe
+
+unsafe extern "C" {       // edition 2024
+    fn abs(x: i32) -> i32;
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn add(a: i32, b: i32) -> i32 { a + b }
+
+use std::ffi::CString;
+let c = CString::new("hi").unwrap();</code></pre>
+<ul>
+<li>unsafe открывает: сырые указатели, unsafe fn, mutable static, union, unsafe-трейты.</li>
+<li><b>НЕ отключает</b> borrow checker.</li>
+<li>edition 2024: <code>unsafe extern</code>, <code>#[unsafe(no_mangle)]</code>.</li>
+</ul>
+<div class="warn"><b>Проверяйте Miri:</b> <code>cargo +nightly miri test</code>. Документируйте инварианты в <code>// SAFETY:</code> и <code># Safety</code>.</div>
+</section>
+
+<section class="card" id="macros" data-name="Макросы">
+<h2>Макросы</h2>
+<pre><code>macro_rules! square {
+    ($x:expr) => { $x * $x };
+}
+macro_rules! my_vec {
+    ($($x:expr),* $(,)?) => {{
+        let mut v = Vec::new();
+        $( v.push($x); )*
+        v
+    }};
+}
+square!(5);  my_vec![1,2,3];</code></pre>
+<table>
+<tr><th>Спецификатор</th><th>Захват</th></tr>
+<tr><td><code>expr</code></td><td>выражение</td></tr>
+<tr><td><code>ident</code></td><td>идентификатор</td></tr>
+<tr><td><code>ty / pat / tt</code></td><td>тип / образец / токены</td></tr>
+<tr><td><code>$(...),* / + / ?</code></td><td>повторение</td></tr>
+</table>
+<div class="tip"><b>Proc-макросы</b> (derive/attribute/function-like) — отдельный крейт <code>proc-macro = true</code>, syn + quote. Так работают serde, tokio::main, clap.</div>
+</section>
+
+<section class="card" id="format" data-name="Форматирование">
+<h2>Форматирование println!</h2>
+<table>
+<tr><th>Запись</th><th>Результат</th></tr>
+<tr><td><code>{}</code></td><td>Display</td></tr>
+<tr><td><code>{:?}</code> / <code>{:#?}</code></td><td>Debug / pretty</td></tr>
+<tr><td><code>{name}</code></td><td>захват переменной</td></tr>
+<tr><td><code>{0} {1}</code></td><td>по индексам</td></tr>
+<tr><td><code>{:>8}</code> <code>{:<8}</code> <code>{:^8}</code></td><td>выравнивание</td></tr>
+<tr><td><code>{:08}</code></td><td>заполнение нулями</td></tr>
+<tr><td><code>{:.2}</code></td><td>2 знака после точки</td></tr>
+<tr><td><code>{:+}</code></td><td>знак +</td></tr>
+<tr><td><code>{:#x}</code> <code>{:b}</code> <code>{:o}</code></td><td>hex / двоичное / восьмеричное</td></tr>
+<tr><td><code>{{</code> <code>}}</code></td><td>литеральные скобки</td></tr>
+</table>
+<pre><code>println!("{:>8.2}", 3.14159);  // "    3.14"
+println!("{:#x}", 255);        // "0xff"
+let s = format!("{} + {}", 1, 2);</code></pre>
+</section>
+
+<section class="card" id="errors" data-name="Ошибки компилятора">
+<h2>Коды ошибок компилятора</h2>
+<table>
+<tr><th>Код</th><th>Смысл</th><th>Решение</th></tr>
+<tr><td><code>E0382</code></td><td>use after move</td><td>&, clone, вернуть</td></tr>
+<tr><td><code>E0502</code></td><td>&mut при активном &</td><td>дождаться NLL</td></tr>
+<tr><td><code>E0499</code></td><td>две &mut</td><td>разнести</td></tr>
+<tr><td><code>E0597</code></td><td>не живёт достаточно</td><td>продлить / владение</td></tr>
+<tr><td><code>E0106</code></td><td>missing lifetime</td><td>добавить 'a</td></tr>
+<tr><td><code>E0308</code></td><td>mismatched types</td><td>привести тип</td></tr>
+<tr><td><code>found ()</code></td><td>лишняя ;</td><td>убрать ;</td></tr>
+<tr><td><code>E0277</code></td><td>trait bound</td><td>derive / impl</td></tr>
+<tr><td><code>E0004</code></td><td>non-exhaustive</td><td>ветка / _</td></tr>
+<tr><td><code>E0599</code></td><td>нет метода</td><td>use трейта</td></tr>
+</table>
+<pre class="sh"><code>rustc --explain E0382   # объяснение кода</code></pre>
+<div class="tip"><b>Читайте сверху вниз:</b> первая ошибка часто вызывает каскад. Смотрите метки и help.</div>
+</section>
+
+<section class="card" id="tools" data-name="Инструменты">
+<h2>Инструменты и культура</h2>
+<pre class="sh"><code>cargo fmt --check
+cargo clippy --all-targets -- -D warnings
+cargo test
+cargo audit            # уязвимости
+cargo deny check       # лицензии/политики
+cargo +nightly miri test
+cargo expand           # развёртка макросов
+cargo flamegraph       # профиль CPU
+cargo bloat --release  # размер бинарника</code></pre>
+<div class="tip"><b>Эти команды — в CI с первого дня.</b> clippy учит идиомам, fmt убирает споры о стиле, audit/deny защищают цепочку поставок.</div>
+</section>
+
+<section class="card" id="idioms" data-name="Идиомы">
+<h2>Идиомы и частые ошибки</h2>
+<ul>
+<li>Параметры — <code>&str</code>/<code>&[T]</code>, не String/Vec.</li>
+<li>Итераторы вместо циклов с индексами.</li>
+<li>Заимствуйте, а не клонируйте без нужды.</li>
+<li>Ошибки — Result и ?, не unwrap.</li>
+<li>newtype для типобезопасности, builder для многих параметров.</li>
+<li>Композиция и трейты, не наследование.</li>
+</ul>
+<pre><code>// неидиоматично
+let mut r = Vec::new();
+for i in 0..v.len() { if v[i]>0 { r.push(v[i]); } }
+// идиоматично
+let r: Vec&lt;_&gt; = v.iter().filter(|&&x| x>0).copied().collect();</code></pre>
+<div class="warn"><b>Не боритесь с компилятором.</b> Если не пускает — почти всегда есть реальная проблема. Подумайте, от какого бага он защищает.</div>
+</section>
+
+<div class="empty" id="empty" hidden><b>Ничего не нашлось</b>Попробуйте «move», «unwrap», «iter», «мьютекс», «E0382» или «cargo».</div>
+</main>
+
+<footer>
+  Часть проекта <a href="index.html">rust-ru</a>. Текст шпаргалки — CC BY 4.0. Ориентир — stable Rust, edition 2024.
+</footer>
+</div>
+
+<script>
+"use strict";
+const KW = new Set(("as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return static struct super trait type unsafe use where while self Self abstract become box do final macro override priv typeof unsized virtual yield try gen").split(" "));
+const TYP = new Set(("bool char str String i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 Option Result Vec VecDeque HashMap HashSet BTreeMap BTreeSet Box Rc Arc RefCell Cell Mutex RwLock Cow Iterator Send Sync Display Debug Clone Copy Default PartialEq Eq Ord Hash From Into Ordering AtomicUsize Duration Instant CString CStr PathBuf File").split(" "));
+const CONST = new Set("true false".split(" "));
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const RX_RS = /(\/\*[\s\S]*?\*\/)|(\/\/[^\n]*)|(#!?\[[^\]]*\])|(r(#*)"[\s\S]*?"\2)|("(?:\\.|[^"\\\n])*")|('(?:\\.|[^'\\])')|('[A-Za-z_][A-Za-z0-9_]*)|(\b0[xX][0-9a-fA-F_]+|\b0[oO][0-7_]+|\b0[bB][01_]+|\b\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?\d+)?)(?:[iu](?:8|16|32|64|128|size)|f(?:32|64))?|([A-Za-z_][A-Za-z0-9_]*)/gm;
+function hlRust(src){
+  let out="",last=0,m; RX_RS.lastIndex=0;
+  while((m=RX_RS.exec(src))!==null){
+    out+=esc(src.slice(last,m.index)); const t=m[0]; let cls=null;
+    if(m[1]||m[2])cls="cmt"; else if(m[3])cls="pp"; else if(m[4]||m[6]||m[7])cls="str";
+    else if(m[8])cls="life"; else if(m[9])cls="num";
+    else if(m[10]){
+      if(KW.has(t))cls="kw"; else if(CONST.has(t))cls="num"; else if(TYP.has(t))cls="typ";
+      else if(/^[A-Z]/.test(t))cls="typ";
+      else { let j=m.index+t.length; while(j<src.length&&(src[j]===" "||src[j]==="\t"))j++;
+        if(src[j]==="!"&&src[j+1]!=="=")cls="pp"; else if(src[j]==="(")cls="fn"; }
+    }
+    out+=cls?'<span class="'+cls+'">'+esc(t)+"</span>":esc(t); last=m.index+t.length;
+  }
+  return out+esc(src.slice(last));
+}
+const RX_SH=/(#[^\n]*)|("(?:\\.|[^"\\\n])*"|'[^'\n]*')|(\$\([^)]*\)|\$\{[^}]*\}|\$\w+)|(^[ \t]*[A-Za-z_][\w.\/-]*)|(\s-{1,2}[A-Za-z][\w-]*)/gm;
+function hlSh(src){
+  let out="",last=0,m; RX_SH.lastIndex=0;
+  while((m=RX_SH.exec(src))!==null){
+    out+=esc(src.slice(last,m.index)); const t=m[0];
+    const cls=m[1]?"cmt":m[2]?"str":m[3]?"num":m[4]?"fn":"typ";
+    out+='<span class="'+cls+'">'+esc(t)+"</span>"; last=m.index+t.length;
+  }
+  return out+esc(src.slice(last));
+}
+document.querySelectorAll("pre > code").forEach(code=>{
+  const pre=code.parentElement; if(pre.classList.contains("plain"))return;
+  const raw=code.textContent;
+  code.innerHTML=pre.classList.contains("sh")?hlSh(raw):hlRust(raw);
+});
+
+const cards=[...document.querySelectorAll(".card")];
+const nav=document.getElementById("nav");
+const q=document.getElementById("q");
+const cnt=document.getElementById("count");
+const empty=document.getElementById("empty");
+nav.innerHTML=cards.map(c=>'<a class="chip" href="#'+c.id+'">'+c.dataset.name+"</a>").join("");
+const cardText=cards.map(c=>c.textContent.toLowerCase().replace(/\s+/g," "));
+const allRows=cards.map(c=>[...c.querySelectorAll("table tr")]);
+cnt.textContent=cards.length+" разделов";
+let timer;
+q.addEventListener("input",()=>{clearTimeout(timer);timer=setTimeout(filter,70);});
+function filter(){
+  const term=q.value.trim().toLowerCase(); let shownCards=0;
+  cards.forEach((card,i)=>{
+    if(!term){card.hidden=false;allRows[i].forEach(r=>r.hidden=false);shownCards++;return;}
+    const inCard=cardText[i].includes(term); card.hidden=!inCard; if(!inCard)return; shownCards++;
+    allRows[i].forEach(r=>r.hidden=false);
+    const rows=allRows[i].filter(r=>!r.querySelector("th"));
+    const hits=rows.filter(r=>r.textContent.toLowerCase().includes(term));
+    if(hits.length>0&&hits.length<rows.length){rows.forEach(r=>r.hidden=!r.textContent.toLowerCase().includes(term));}
+  });
+  empty.hidden=shownCards>0;
+  cnt.textContent=term?shownCards+" из "+cards.length:cards.length+" разделов";
+}
+document.addEventListener("keydown",e=>{
+  const typing=/^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if(e.key==="/"&&!typing){e.preventDefault();q.focus();q.select();}
+  if((e.key==="k"||e.key==="л")&&(e.ctrlKey||e.metaKey)){e.preventDefault();q.focus();q.select();}
+  if(e.key==="Escape"&&document.activeElement===q){q.value="";filter();q.blur();}
+});
+const initial=new URLSearchParams(location.search).get("q");
+if(initial){q.value=initial;filter();}
+</script>
+</body>
+</html>

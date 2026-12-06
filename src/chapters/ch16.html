@@ -1,0 +1,202 @@
+<article class="ch" id="ch16" data-part="Часть IV · Составные типы" data-title="Структуры и методы">
+<div class="ch-meta"><span class="num">16</span><span>Часть IV · Составные типы</span></div>
+<h2>Структуры и методы</h2>
+
+<p>Структура — пользовательский тип, объединяющий именованные поля. В отличие от C, в Rust у структуры есть <b>методы</b>: функции, привязанные к типу через блок <code>impl</code>. Наследования нет, но методы и трейты (глава 21) дают всю нужную выразительность.</p>
+
+<h3>Объявление и создание</h3>
+
+<pre><code>struct User {
+    name: String,
+    email: String,
+    age: u32,
+    active: bool,
+}
+
+fn main() {
+    let user = User {
+        name: String::from("Аня"),
+        email: String::from("anya@example.com"),
+        age: 30,
+        active: true,
+    };
+    println!("{} {}", user.name, user.email);
+}</code></pre>
+
+<p>Чтобы менять поля, экземпляр должен быть <code>mut</code> (нельзя сделать «отдельное поле mut»):</p>
+
+<pre><code>fn main() {
+    let mut u = User { name: String::from("Аня"), email: String::from("a@b.c"), age: 30, active: true };
+    u.age = 31;
+    println!("{}", u.age);
+}</code></pre>
+
+<h3>Сокращения</h3>
+
+<pre><code>fn build(name: String, email: String) -> User {
+    User { name, email, age: 0, active: true }  // field init shorthand: name вместо name: name
+}
+
+fn main() {
+    let u1 = build(String::from("Аня"), String::from("a@b.c"));
+    let u2 = User { email: String::from("b@c.d"), ..u1 }; // update syntax: остальные поля из u1
+    println!("{} {}", u2.name, u2.email);
+}</code></pre>
+
+<div class="warn"><b><code>..u1</code> перемещает поля.</b> В примере <code>u2</code> забрал <code>name</code> из <code>u1</code> (String не Copy). После этого <code>u1.name</code> недоступен, хотя <code>u1.age</code> — да. Если все поля Copy, <code>u1</code> остаётся целиком доступен.</div>
+
+<h3>Кортежные и единичные структуры</h3>
+
+<pre><code>struct Color(u8, u8, u8);      // tuple struct: поля по индексам
+struct Meters(f64);            // newtype — обёртка для типа
+struct Marker;                 // unit struct: без полей, размер 0
+
+fn main() {
+    let red = Color(255, 0, 0);
+    println!("{}", red.0);     // 255
+    let d = Meters(3.5);
+    println!("{}", d.0);
+    let _m = Marker;
+}</code></pre>
+
+<p>Кортежные структуры удобны для <b>newtype</b> — обёртки, дающей типу новое имя и смысл (<code>Meters</code> вместо голого <code>f64</code>). Это защищает от путаницы «метры или футы» на этапе компиляции. Единичные структуры — маркеры и заглушки, часто с трейтами.</p>
+
+<h3>Методы: блок impl</h3>
+
+<pre><code>struct Rectangle { width: f64, height: f64 }
+
+impl Rectangle {
+    // ассоциированная функция (без self) — конструктор
+    fn new(width: f64, height: f64) -> Self {
+        Self { width, height }
+    }
+
+    // метод: &self — только читает
+    fn area(&self) -> f64 {
+        self.width * self.height
+    }
+
+    // метод: &mut self — меняет
+    fn scale(&mut self, factor: f64) {
+        self.width *= factor;
+        self.height *= factor;
+    }
+
+    // метод: self — забирает владение
+    fn into_square(self) -> Rectangle {
+        Rectangle { width: self.width, height: self.width }
+    }
+}
+
+fn main() {
+    let mut r = Rectangle::new(3.0, 4.0);
+    println!("{}", r.area());   // 12
+    r.scale(2.0);
+    println!("{}", r.area());   // 48
+    let s = r.into_square();    // r перемещена
+    println!("{}", s.area());   // 36
+}</code></pre>
+
+<ul>
+<li><code>&self</code> — заимствует экземпляр для чтения. Самый частый случай.</li>
+<li><code>&mut self</code> — заимствует для изменения.</li>
+<li><code>self</code> — забирает владение (потребляет экземпляр). После вызова объект недоступен.</li>
+<li><code>Self</code> (с большой буквы) — имя типа внутри <code>impl</code>. <code>self</code> (с маленькой) — экземпляр.</li>
+<li>Функция без <code>self</code> — <b>ассоциированная</b>, вызывается через <code>::</code> (<code>Rectangle::new</code>). Обычно конструкторы.</li>
+</ul>
+
+<div class="note"><b>Почему <code>::</code> для конструктора, а <code>.</code> для метода.</b> <code>Rectangle::new(...)</code> — вызов на типе (экземпляра ещё нет). <code>r.area()</code> — вызов на экземпляре, Rust сам передаёт <code>&r</code> как <code>self</code>. Это автозаимствование: вам не нужно писать <code>(&r).area()</code>.</div>
+
+<h3>derive: автоматические реализации</h3>
+
+<p>Многие стандартные трейты можно получить автоматически через <code>#[derive(...)]</code>:</p>
+
+<pre><code>#[derive(Debug, Clone, PartialEq, Default)]
+struct Point { x: i32, y: i32 }
+
+fn main() {
+    let p = Point { x: 1, y: 2 };
+    println!("{p:?}");          // Debug: Point { x: 1, y: 2 }
+    let q = p.clone();          // Clone
+    println!("{}", p == q);     // PartialEq: true
+    let d = Point::default();   // Default: x=0, y=0
+    println!("{d:?}");
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>derive</th><th>Что даёт</th></tr>
+<tr><td><code>Debug</code></td><td>вывод через <code>{:?}</code></td></tr>
+<tr><td><code>Clone</code></td><td>метод <code>.clone()</code></td></tr>
+<tr><td><code>Copy</code></td><td>неявное копирование (если все поля Copy)</td></tr>
+<tr><td><code>PartialEq</code> / <code>Eq</code></td><td>сравнение <code>==</code> / <code>!=</code></td></tr>
+<tr><td><code>PartialOrd</code> / <code>Ord</code></td><td>сравнение <code>&lt;</code>, сортировка</td></tr>
+<tr><td><code>Hash</code></td><td>использование как ключ HashMap</td></tr>
+<tr><td><code>Default</code></td><td><code>::default()</code> со значениями по умолчанию</td></tr>
+</table>
+</div>
+
+<h3>Видимость</h3>
+
+<p>По умолчанию структура и её поля приватны для модуля. Чтобы открыть их снаружи — <code>pub</code>:</p>
+
+<pre><code>pub struct Config {
+    pub host: String,   // открыто
+    port: u16,          // приватно
+}</code></pre>
+
+<p>Модули и видимость подробно — глава 27. Пока знайте: в одном файле всё видно, а при разбиении на модули понадобится <code>pub</code>.</p>
+
+<h3>Деструктуризация</h3>
+
+<pre><code>fn main() {
+    let p = Point { x: 3, y: 4 };
+    let Point { x, y } = p;     // достали поля
+    println!("{x} {y}");
+    let Point { x: a, .. } = p; // только x, остальное игнорируем
+    println!("{a}");
+}</code></pre>
+
+<h3>Полный пример</h3>
+
+<div class="filename">src/main.rs</div>
+<pre><code>#[derive(Debug)]
+struct Rect { w: f64, h: f64 }
+
+impl Rect {
+    fn new(w: f64, h: f64) -> Self { Self { w, h } }
+    fn area(&self) -> f64 { self.w * self.h }
+    fn can_hold(&self, other: &Rect) -> bool {
+        self.w > other.w && self.h > other.h
+    }
+}
+
+fn main() {
+    let a = Rect::new(10.0, 8.0);
+    let b = Rect::new(5.0, 4.0);
+    println!("площадь a: {}", a.area());      // 80
+    println!("a вмещает b: {}", a.can_hold(&b)); // true
+}</code></pre>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>struct</dt><dd>Пользовательский тип с именованными полями.</dd>
+<dt>impl</dt><dd>Блок реализаций методов и ассоциированных функций типа.</dd>
+<dt>self / Self</dt><dd>Экземпляр / имя типа внутри impl.</dd>
+<dt>associated function</dt><dd>Функция без self, вызывается через :: (конструктор).</dd>
+<dt>newtype</dt><dd>Кортежная структура-обёртка над одним типом.</dd>
+<dt>derive</dt><dd>Автогенерация реализаций стандартных трейтов.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Опишите структуру <code>Book</code> (название, автор, год, страницы) с <code>#[derive(Debug)]</code> и конструктором <code>new</code>.</li>
+<li>Добавьте метод <code>is_long(&self) -> bool</code> (больше 500 страниц) и метод, меняющий год.</li>
+<li>Создайте newtype <code>Celsius(f64)</code> и <code>Fahrenheit(f64)</code>, напишите метод перевода.</li>
+<li>Используйте struct update syntax, чтобы создать книгу на основе другой с новым названием.</li>
+<li>Реализуйте <code>can_hold</code> для двух книг по числу страниц.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

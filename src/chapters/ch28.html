@@ -1,0 +1,199 @@
+<article class="ch" id="ch28" data-part="Часть VI · Коллекции и организация кода" data-title="Крейты и Cargo в деталях">
+<div class="ch-meta"><span class="num">28</span><span>Часть VI · Коллекции и организация кода</span></div>
+<h2>Крейты и Cargo в деталях</h2>
+
+<p>Cargo — не просто сборщик. Это менеджер пакетов, фиксатор версий, оркестратор тестов, генератор документации и публикатор. Глава 2 дала базовые команды; здесь — то, что нужно для реального проекта: зависимости, фичи, профили, воркспейсы.</p>
+
+<h3>Cargo.toml</h3>
+
+<div class="filename">Cargo.toml</div>
+<pre><code>[package]
+name = "my-app"
+version = "0.1.0"
+edition = "2024"
+authors = ["Аня &lt;anya@example.com&gt;"]
+description = "Пример приложения"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/anya/my-app"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+rand = "0.8"
+
+[dev-dependencies]
+proptest = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+strip = true</code></pre>
+
+<ul>
+<li><code>[dependencies]</code> — нужны в рантайме.</li>
+<li><code>[dev-dependencies]</code> — только для тестов и примеров.</li>
+<li><code>[build-dependencies]</code> — для build.rs.</li>
+<li><code>[profile.*]</code> — настройки сборки.</li>
+</ul>
+
+<h3>Версии и semver</h3>
+
+<p>Cargo использует семантическое версионирование MAJOR.MINOR.PATCH и требования:</p>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Запись</th><th>Смысл</th></tr>
+<tr><td><code>"1.2.3"</code> или <code>"^1.2.3"</code></td><td>≥1.2.3, &lt;2.0.0 (совместимые)</td></tr>
+<tr><td><code>"~1.2.3"</code></td><td>≥1.2.3, &lt;1.3.0 (только patch)</td></tr>
+<tr><td><code>"=1.2.3"</code></td><td>ровно эта версия</td></tr>
+<tr><td><code>"*"</code></td><td>любая (не рекомендуется)</td></tr>
+<tr><td><code>">=1.2, &lt;1.5"</code></td><td>диапазон</td></tr>
+</table>
+</div>
+
+<p>По умолчанию <code>"1.2.3"</code> означает <code>^1.2.3</code> — Cargo берёт новейшую совместимую. Это позволяет получать исправления без поломки API.</p>
+
+<h3>Cargo.lock</h3>
+
+<p><code>Cargo.lock</code> фиксирует <b>точные</b> версии всех зависимостей (включая транзитивные). Для бинарников его коммитят — сборки воспроизводимы. Для библиотек обычно не коммитят (потребитель сам выберет версии в своём lock).</p>
+
+<pre class="sh"><code>cargo update            # обновить зависимости в рамках требований
+cargo update -p serde   # обновить конкретную
+cargo tree              # дерево зависимостей</code></pre>
+
+<h3>Источники зависимостей</h3>
+
+<pre><code>[dependencies]
+serde = "1"                                  # crates.io
+my-lib = { path = "../my-lib" }              # локальный путь
+my-fork = { git = "https://github.com/x/y" } # git
+my-branch = { git = "...", branch = "dev" }  # ветка/тег/ревизия</code></pre>
+
+<h3>Фичи (features)</h3>
+
+<p>Фичи — переключатели условной компиляции. Позволяют включать/выключать части кода и зависимости:</p>
+
+<div class="filename">Cargo.toml</div>
+<pre><code>[features]
+default = ["std"]
+std = []
+serde = ["dep:serde"]
+extra = []
+
+[dependencies]
+serde = { version = "1", optional = true }</code></pre>
+
+<pre><code>#[cfg(feature = "serde")]
+pub fn to_json() -> String { String::from("{}") }
+
+#[cfg(not(feature = "serde"))]
+pub fn to_json() -> String { String::from("сериализация выключена") }
+
+fn main() {
+    println!("{}", to_json());
+}</code></pre>
+
+<pre class="sh"><code>cargo build --no-default-features          # без std
+cargo build --features serde,extra         # включить фичи
+cargo build --all-features</code></pre>
+
+<p><code>#[cfg(feature = "...")]</code> включает код только при активной фиче. Так библиотеки поддерживают no_std, опциональную сериализацию и т.п. <code>dep:serde</code> делает зависимость опциональной, активируемой фичей.</p>
+
+<h3>Профили сборки</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Параметр</th><th>dev</th><th>release</th></tr>
+<tr><td><code>opt-level</code></td><td>0</td><td>3</td></tr>
+<tr><td><code>debug</code></td><td>true</td><td>false</td></tr>
+<tr><td><code>overflow-checks</code></td><td>true</td><td>false</td></tr>
+<tr><td><code>lto</code></td><td>false</td><td>false (можно true)</td></tr>
+<tr><td><code>panic</code></td><td>unwind</td><td>unwind (можно abort)</td></tr>
+</table>
+</div>
+
+<pre><code>[profile.release]
+opt-level = 3        # максимум оптимизаций
+lto = "fat"          # link-time optimization
+codegen-units = 1    # лучше оптимизация, дольше сборка
+panic = "abort"      # меньше бинарник, без раскрутки стека
+strip = true         # убрать символы</code></pre>
+
+<div class="tip"><b>Для embedded и размера.</b> <code>panic = "abort"</code>, <code>lto = true</code>, <code>opt-level = "z"</code> (оптимизация по размеру) и <code>strip</code> заметно уменьшают бинарник. Для продакшн-сервисов — <code>opt-level = 3</code> и LTO ради скорости.</div>
+
+<h3>Воркспейсы</h3>
+
+<p>Несколько связанных крейтов в одном репозитории с общим <code>target/</code> и <code>Cargo.lock</code>:</p>
+
+<div class="filename">Cargo.toml (корень)</div>
+<pre><code>[workspace]
+members = ["core", "cli", "server"]
+resolver = "2"
+
+[workspace.dependencies]
+serde = "1"   # общая версия для всех членов</code></pre>
+
+<div class="filename">cli/Cargo.toml</div>
+<pre><code>[package]
+name = "cli"
+version = "0.1.0"
+edition = "2024"
+
+[dependencies]
+core = { path = "../core" }
+serde.workspace = true</code></pre>
+
+<pre class="sh"><code>cargo build -p cli      # собрать конкретный член
+cargo test --workspace  # тесты всех
+cargo run -p cli</code></pre>
+
+<h3>build.rs</h3>
+
+<p>Скрипт, выполняемый перед сборкой: генерация кода, поиск нативных библиотек, настройка cfg. Например, <code>bindgen</code> генерирует FFI-обёртки, <code>cc</code> собирает C-код.</p>
+
+<div class="filename">build.rs</div>
+<pre><code>fn main() {
+    println!("cargo:rerun-if-changed=src/grammar.y");
+    // cc::Build::new().file("src/helper.c").compile("helper");
+}</code></pre>
+
+<h3>Публикация</h3>
+
+<pre class="sh"><code>cargo login           # токен crates.io
+cargo package         # собрать .crate, проверить
+cargo publish         # опубликовать
+cargo doc --open      # документация проекта
+cargo install cargo-edit  # поставить утилиту</code></pre>
+
+<p>Перед публикацией заполните description, license, repository, keywords, categories. Документация из <code>///</code>-комментариев попадает на docs.rs автоматически.</p>
+
+<h3>Кросс-компиляция</h3>
+
+<pre class="sh"><code>rustup target add aarch64-unknown-linux-gnu
+cargo build --target aarch64-unknown-linux-gnu
+rustup target add thumbv7em-none-eabihf   # embedded Cortex-M4</code></pre>
+
+<p>Для линковки под другую платформу может понадобиться кросс-линкер (настраивается в <code>.cargo/config.toml</code>) или инструмент <code>cross</code>.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>semver</dt><dd>Семантическое версионирование и требования (^, ~, =).</dd>
+<dt>Cargo.lock</dt><dd>Фиксация точных версий зависимостей.</dd>
+<dt>feature</dt><dd>Переключатель условной компиляции.</dd>
+<dt>profile</dt><dd>Набор настроек сборки (dev/release).</dd>
+<dt>workspace</dt><dd>Несколько крейтов с общими target и lock.</dd>
+<dt>build.rs</dt><dd>Скрипт, выполняемый перед сборкой.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Добавьте зависимость через <code>cargo add</code> и посмотрите Cargo.toml и Cargo.lock.</li>
+<li>Выведите <code>cargo tree</code> и найдите транзитивные зависимости.</li>
+<li>Создайте фичу и код под <code>#[cfg(feature)]</code>, соберите с ней и без.</li>
+<li>Настройте release-профиль с lto и panic=abort, сравните размер бинарника.</li>
+<li>Сделайте воркспейс из двух крейтов и соберите один через <code>-p</code>.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

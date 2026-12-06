@@ -1,0 +1,175 @@
+<article class="ch" id="ch29" data-part="Часть VI · Коллекции и организация кода" data-title="Тестирование">
+<div class="ch-meta"><span class="num">29</span><span>Часть VI · Коллекции и организация кода</span></div>
+<h2>Тестирование</h2>
+
+<p>Тесты в Rust — часть языка, а не внешний фреймворк. Атрибут <code>#[test]</code>, макросы <code>assert!</code> и команда <code>cargo test</code> дают всё нужное: модульные, интеграционные и документационные тесты. Писать их настолько дёшево, что пренебрегать тестами почти нечем.</p>
+
+<h3>Первый тест</h3>
+
+<div class="filename">src/lib.rs</div>
+<pre><code>pub fn add(a: i32, b: i32) -> i32 { a + b }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn adds_two_numbers() {
+        assert_eq!(add(2, 3), 5);
+    }
+
+    #[test]
+    fn adds_negatives() {
+        assert_eq!(add(-2, -3), -5);
+    }
+}</code></pre>
+
+<div class="runline">cargo test</div>
+<pre class="plain"><code>running 2 tests
+test tests::adds_negatives ... ok
+test tests::adds_two_numbers ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored</code></pre>
+
+<ul>
+<li><code>#[test]</code> помечает функцию как тест.</li>
+<li><code>#[cfg(test)] mod tests</code> — модуль тестов компилируется только при <code>cargo test</code>, в релиз не попадает.</li>
+<li><code>use super::*;</code> — импортирует тестируемый код из родительского модуля.</li>
+<li>Тест проходит, если не паникует. <code>assert_eq!</code> паникует при неравенстве.</li>
+</ul>
+
+<h3>Макросы утверждений</h3>
+
+<pre><code>#[cfg(test)]
+mod tests {
+    #[test]
+    fn assertions() {
+        assert!(2 + 2 == 4);                 // bool-условие
+        assert_eq!(2 + 2, 4);                // равенство (нужны PartialEq + Debug)
+        assert_ne!(2 + 2, 5);                // неравенство
+        assert!(vec![1, 2].contains(&1), "должен содержать 1"); // с сообщением
+    }
+}</code></pre>
+
+<p><code>assert_eq!</code> при провале печатает оба значения через Debug — сразу видно, что ожидалось и что получилось. Можно добавить своё сообщение: <code>assert_eq!(a, b, "контекст: {}", x)</code>.</p>
+
+<h3>should_panic</h3>
+
+<pre><code>pub fn divide(a: i32, b: i32) -> i32 {
+    if b == 0 { panic!("деление на ноль"); }
+    a / b
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[should_panic(expected = "деление на ноль")]
+    fn divides_by_zero_panics() {
+        divide(1, 0);
+    }
+}</code></pre>
+
+<p><code>#[should_panic]</code> — тест проходит, если функция паникует. <code>expected</code> проверяет, что сообщение содержит подстроку.</p>
+
+<h3>Тесты, возвращающие Result</h3>
+
+<pre><code>#[cfg(test)]
+mod tests {
+    #[test]
+    fn parses() -> Result&lt;(), std::num::ParseIntError&gt; {
+        let n: i32 = "42".parse()?;
+        assert_eq!(n, 42);
+        Ok(())
+    }
+}</code></pre>
+
+<p>Тест может возвращать <code>Result&lt;(), E&gt;</code> и использовать <code>?</code>. <code>Err</code> — провал. Удобно, когда тестируемый код сам возвращает Result.</p>
+
+<h3>Модульные против интеграционных</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th>Модульные</th><th>Интеграционные</th></tr>
+<tr><td>Где</td><td>в src, <code>#[cfg(test)] mod tests</code></td><td>в каталоге <code>tests/</code></td></tr>
+<tr><td>Доступ</td><td>к приватным функциям</td><td>только к публичному API</td></tr>
+<tr><td>Что проверяют</td><td>отдельные функции</td><td>крейт как целое</td></tr>
+</table>
+</div>
+
+<div class="filename">tests/integration.rs</div>
+<pre><code>use my_crate::add;   // имя вашего крейта
+
+#[test]
+fn public_api_works() {
+    assert_eq!(add(10, 20), 30);
+}</code></pre>
+
+<p>Каждый файл в <code>tests/</code> — отдельный крейт, тестирующий вашу библиотеку снаружи, как это делал бы пользователь. Общие помощники кладут в <code>tests/common/mod.rs</code>.</p>
+
+<h3>Документационные тесты</h3>
+
+<p>Блоки кода в <code>///</code>-комментариях тоже выполняются как тесты:</p>
+
+<pre><code>/// Складывает два числа.
+///
+/// ```
+/// use my_crate::add;
+/// assert_eq!(add(2, 3), 5);
+/// ```
+pub fn add(a: i32, b: i32) -> i32 { a + b }</code></pre>
+
+<p><code>cargo test</code> запускает и их. Это гарантирует, что примеры в документации не устаревают. Для библиотек — must have.</p>
+
+<h3>Запуск и фильтрация</h3>
+
+<pre class="sh"><code>cargo test                     # все тесты
+cargo test adds                # только с "adds" в имени
+cargo test -- --nocapture      # показать println! из тестов
+cargo test -- --ignored        # только #[ignore]-тесты
+cargo test --release           # в релизном профиле
+cargo test --doc               # только doc-тесты
+cargo test -- --test-threads=1 # последовательно</code></pre>
+
+<p>Тесты идут параллельно по числу ядер. Если тесты делят ресурс (файл, порт), запускайте в один поток или изолируйте ресурс.</p>
+
+<h3>ignore и бенчмарки</h3>
+
+<pre><code>#[test]
+#[ignore = "долгий, запускать вручную"]
+fn expensive() { /* ... */ }</code></pre>
+
+<p>Стабильные бенчмарки — через крейт <code>criterion</code> (статистика, графики). Встроенный <code>#[bench]</code> — только nightly. Для большинства задач criterion — стандарт.</p>
+
+<h3>Что тестировать</h3>
+
+<ul>
+<li>Граничные случаи: пустой ввод, ноль, максимум, отрицательные.</li>
+<li>Ошибки: что функция возвращает <code>Err</code> там, где должна.</li>
+<li>Инварианты: свойства, которые всегда верны (property-based через <code>proptest</code>).</li>
+<li>Публичный API интеграционными тестами.</li>
+</ul>
+
+<div class="tip"><b>Тестируйте приватное модульными тестами.</b> Поскольку <code>mod tests</code> — потомок тестируемого модуля, он видит приватные функции. Не нужно делать их pub ради тестов. Это одно из преимуществ встроенной системы.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>#[test] / #[cfg(test)]</dt><dd>Атрибут теста / условная компиляция тестового модуля.</dd>
+<dt>assert! / assert_eq!</dt><dd>Макросы утверждений, паникуют при провале.</dd>
+<dt>should_panic</dt><dd>Тест, ожидающий панику.</dd>
+<dt>unit / integration / doc test</dt><dd>Модульный / интеграционный / документационный тест.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите функцию <code>is_palindrome(&str) -> bool</code> и модульные тесты (пустая строка, один символ, кириллица).</li>
+<li>Добавьте тест с <code>#[should_panic]</code> для функции, паникующей на неверном вводе.</li>
+<li>Сделайте интеграционный тест в <code>tests/</code>, использующий публичный API.</li>
+<li>Напишите doc-тест в комментарии к функции и запустите <code>cargo test --doc</code>.</li>
+<li>Запустите тесты с <code>--nocapture</code> и посмотрите вывод println.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

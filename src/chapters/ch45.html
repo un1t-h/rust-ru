@@ -1,0 +1,143 @@
+<article class="ch" id="ch45" data-part="Часть IX · Низкий уровень и инструменты" data-title="Как читать ошибки компилятора">
+<div class="ch-meta"><span class="num">45</span><span>Часть IX · Низкий уровень и инструменты</span></div>
+<h2>Как читать ошибки компилятора</h2>
+
+<p>Компилятор Rust — не враг, а строгий наставник. Его сообщения подробны: код ошибки, указание на место, объяснение и часто готовое исправление. Научившись их читать, вы перестанете бояться borrow checker и начнёте исправлять код за секунды. Эта глава — расшифровка типичных ошибок.</p>
+
+<h3>Анатомия сообщения</h3>
+
+<pre class="plain"><code>error[E0382]: borrow of moved value: `s`
+ --> src/main.rs:4:20
+  |
+2 |     let s = String::from("hi");
+  |         - move occurs because `s` has type `String`
+3 |     let t = s;
+  |             - value moved here
+4 |     println!("{}", s);
+  |                    ^ value borrowed here after move
+  |
+help: consider cloning the value
+  |
+3 |     let t = s.clone();
+  |              ++++++++</code></pre>
+
+<ul>
+<li><b>error[E0382]</b> — код. <code>rustc --explain E0382</code> даёт развёрнутое объяснение с примерами.</li>
+<li><b>--> src/main.rs:4:20</b> — файл, строка, колонка.</li>
+<li><b>метки</b> — где переместилось, где использовано.</li>
+<li><b>help</b> — предложение исправления.</li>
+</ul>
+
+<pre class="sh"><code>rustc --explain E0382    # объяснение любого кода ошибки</code></pre>
+
+<h3>E0382: use after move</h3>
+
+<p>Значение перемещено, а вы его используете. Решения: заимствовать (<code>&s</code>), клонировать (<code>s.clone()</code>), вернуть владение, использовать до перемещения. Подробно — глава 11.</p>
+
+<h3>E0502 / E0499: конфликт заимствований</h3>
+
+<pre class="plain"><code>error[E0502]: cannot borrow `v` as mutable because it is also borrowed as immutable</code></pre>
+
+<p>Пытаетесь <code>&mut</code>, пока есть <code>&</code> (E0502), или два <code>&mut</code> (E0499). Правило «или читатели, или писатель». Дождитесь конца прежнего заимствования (NLL) или перестройте код. Глава 12.</p>
+
+<pre><code>fn main() {
+    let mut v = vec![1, 2, 3];
+    let first = &v[0];
+    // v.push(4);          // E0502: first ещё жив
+    println!("{first}");
+    v.push(4);             // теперь можно — first больше не используется
+}</code></pre>
+
+<h3>E0597 / E0106: время жизни</h3>
+
+<pre class="plain"><code>error[E0597]: `x` does not live long enough
+error[E0106]: missing lifetime specifier</code></pre>
+
+<p>E0597 — данные умирают раньше ссылки на них. E0106 — компилятор не может вывести связь времён жизни, добавьте <code>'a</code>. Глава 15.</p>
+
+<h3>E0308: несовпадение типов</h3>
+
+<pre class="plain"><code>error[E0308]: mismatched types
+  |
+  |     let x: i32 = "hello";
+  |                  ^^^^^^^ expected `i32`, found `&str`</code></pre>
+
+<p>Частный случай — <b>«expected i32, found ()»</b>: лишняя точка с запятой превратила выражение в оператор. Уберите <code>;</code> в конце функции/блока. Глава 5.</p>
+
+<pre><code>fn f() -> i32 {
+    5;        // ошибка: вернёт ()
+    // 5      // правильно
+}</code></pre>
+
+<h3>E0277: trait bound не выполнен</h3>
+
+<pre class="plain"><code>error[E0277]: `MyType` doesn't implement `Debug`
+  |
+  |     println!("{:?}", my);
+  |               ----   ^^ `MyType` cannot be formatted using `{:?}`
+  |               required by this formatting parameter
+  |
+help: consider annotating `MyType` with `#[derive(Debug)]`</code></pre>
+
+<p>Тип не реализует нужный трейт. Часто лечится <code>#[derive(...)]</code> или реализацией вручную. Читайте, какой трейт требуется и почему. Главы 21–22.</p>
+
+<h3>E0004: non-exhaustive patterns</h3>
+
+<pre class="plain"><code>error[E0004]: non-exhaustive patterns: `None` not covered</code></pre>
+
+<p>match не покрыл все варианты. Добавьте ветку или <code>_</code>. Глава 8.</p>
+
+<h3>E0599: нет метода</h3>
+
+<pre class="plain"><code>error[E0599]: no method named `len` found for struct `MyType`
+  |
+help: there is a method with a similar name: `len` ... trait `X` which provides `len` is implemented but not in scope</code></pre>
+
+<p>Метод не существует, или трейт с ним не импортирован. Часто нужно <code>use std::io::Write;</code> чтобы появился <code>write!</code>. Импортируйте трейт.</p>
+
+<h3>E0433 / E0425: не найдено имя</h3>
+
+<pre class="plain"><code>error[E0433]: failed to resolve: use of undeclared crate or module `foo`
+error[E0425]: cannot find value `x` in this scope</code></pre>
+
+<p>Опечатка, забытый <code>use</code>, или зависимость не добавлена в Cargo.toml. Проверьте пути и импорты.</p>
+
+<h3>Стратегия чтения</h3>
+
+<ol>
+<li><b>Сверху вниз.</b> Первая ошибка часто вызывает каскад остальных. Исправьте её — остальные могут исчезнуть.</li>
+<li><b>Читайте метки.</b> Компилятор показывает, где значение переместилось/заимствовалось. Это карта проблемы.</li>
+<li><b>Смотрите help.</b> Часто там готовое исправление.</li>
+<li><b>--explain.</b> Непонятный код — <code>rustc --explain EXXXX</code>.</li>
+<li><b>Не спорьте.</b> Если компилятор не пускает, почти всегда есть реальная проблема. Подумайте, от какого бага он защищает.</li>
+</ol>
+
+<div class="note"><b>Ошибки — это диалог.</b> Rust не просто «не компилирует», а объясняет, что не так и как исправить. Поначалу сообщений много, но с опытом вы начинаете писать код, который проходит проверку с первого раза. Borrow checker перестаёт быть препятствием и становится подсказкой.</div>
+
+<h3>rustc против clippy</h3>
+
+<p><code>rustc</code> ловит ошибки, без которых код не собрать. <code>clippy</code> — стиль и потенциальные проблемы, которые компилятор пропускает. Гоняйте оба: сначала rustc (чтобы собралось), потом clippy (чтобы было идиоматично).</p>
+
+<div class="terms">
+<div class="h">Частые коды ошибок</div>
+<dl>
+<dt>E0382</dt><dd>use after move.</dd>
+<dt>E0502 / E0499</dt><dd>конфликт заимствований.</dd>
+<dt>E0597 / E0106</dt><dd>время жизни.</dd>
+<dt>E0308</dt><dd>несовпадение типов (в т.ч. found ()).</dd>
+<dt>E0277</dt><dd>trait bound не выполнен.</dd>
+<dt>E0004</dt><dd>non-exhaustive match.</dd>
+<dt>E0599</dt><dd>нет метода / трейт не в scope.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Вызовите E0382 (use after move) и прочитайте метки. Исправьте тремя способами.</li>
+<li>Вызовите «expected i32, found ()» и найдите лишнюю точку с запятой.</li>
+<li>Получите E0277 для типа без Debug и исправьте derive.</li>
+<li>Запустите <code>rustc --explain E0502</code> и прочитайте объяснение.</li>
+<li>Соберите коллекцию из пяти ошибок, которые вы встретили, с расшифровкой.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

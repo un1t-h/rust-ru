@@ -1,0 +1,136 @@
+<article class="ch" id="ch44" data-part="Часть IX · Низкий уровень и инструменты" data-title="Отладка и профилирование">
+<div class="ch-meta"><span class="num">44</span><span>Часть IX · Низкий уровень и инструменты</span></div>
+<h2>Отладка и профилирование</h2>
+
+<p>Когда код скомпилировался, но работает не так (или медленно), нужны отладка и профилирование. Rust даёт знакомые по C инструменты — gdb/lldb, бэктрейсы, perf — плюс свои: макрос <code>dbg!</code>, крейты логирования и flamegraph. Эта глава — практический набор.</p>
+
+<h3>dbg!: быстрый println</h3>
+
+<pre><code>fn main() {
+    let x = 5;
+    let y = dbg!(x * 2);          // печатает [src/main.rs:3] x * 2 = 10
+    dbg!(&y);
+    let v = vec![1, 2, 3];
+    dbg!(v.iter().sum::<i32>());
+}</code></pre>
+
+<p><code>dbg!</code> печатает файл, строку, выражение и его значение в stderr, и <b>возвращает значение</b> — можно вставить прямо в выражение. Быстрее, чем писать <code>println!("{:?}", ...)</code>. В релизе убирайте (clippy напомнит).</p>
+
+<h3>Бэктрейс паники</h3>
+
+<pre class="sh"><code>RUST_BACKTRACE=1 cargo run     # короткий бэктрейс
+RUST_BACKTRACE=full cargo run  # полный</code></pre>
+
+<p>При панике Rust печатает сообщение и (с флагом) стек вызовов. В dev-профиле есть отладочная информация, поэтому видны файлы и строки. Это первый инструмент при «программа упала».</p>
+
+<pre class="plain"><code>thread 'main' panicked at src/main.rs:4:5:
+index out of bounds: the len is 3 but the index is 5
+stack backtrace:
+   0: std::panicking::begin_panic
+   1: my_app::process
+   2: my_app::main</code></pre>
+
+<h3>Отладчик: gdb / lldb</h3>
+
+<pre class="sh"><code>rust-gdb target/debug/my-app    # gdb с pretty-printers для Rust
+rust-lldb target/debug/my-app   # lldb (macOS)</code></pre>
+
+<p>Rust поставляется с обёртками, которые понимают типы Rust (Vec, String, enum). Внутри — обычные команды:</p>
+
+<pre class="plain"><code>(lldb) break main.rs:10
+(lldb) run
+(lldb) print my_vec
+(lldb) frame variable
+(lldb) continue</code></pre>
+
+<p>На macOS удобнее lldb, на Linux — gdb. В VS Code отладка через расширение <b>CodeLLDB</b>: точки останова, шаги, просмотр переменных прямо в редакторе.</p>
+
+<h3>Логирование: log и tracing</h3>
+
+<pre><code>// Cargo.toml: log = "0.4", env_logger = "0.11"
+fn main() {
+    env_logger::init();
+    log::info!("запуск");
+    log::debug!("детали: {}", 42);
+    log::error!("ошибка");
+}</code></pre>
+
+<pre class="sh"><code>RUST_LOG=debug cargo run    # уровень из переменной окружения</code></pre>
+
+<p><code>log</code> — фасад, <code>env_logger</code> — простая реализация. Для продакшна и async — <code>tracing</code>: структурированные события, спаны, контекст, экспорт в OpenTelemetry. Это стандарт для сервисов.</p>
+
+<h3>Профилирование CPU</h3>
+
+<pre class="sh"><code>cargo install flamegraph
+cargo flamegraph            # SVG-флеймграф (нужен perf/dtrace)
+
+# Linux: perf
+perf record -g target/release/my-app
+perf report
+
+# macOS: samply
+cargo install samply
+samply record target/release/my-app</code></pre>
+
+<p>Флеймграф показывает, где программа тратит время: ширина полосы = доля выборок. Профилируйте <b>release</b>-сборку (с <code>debug = true</code> в профиле для символов), иначе увидите накладные расходы отладки.</p>
+
+<div class="filename">Cargo.toml</div>
+<pre><code>[profile.release]
+debug = true     # символы для профайлера, оптимизации остаются</code></pre>
+
+<h3>Размер бинарника</h3>
+
+<pre class="sh"><code>cargo install cargo-bloat
+cargo bloat --release          # что занимает место
+cargo bloat --release --crates # по крейтам</code></pre>
+
+<p>Для embedded и утилит размер важен. Уменьшают: <code>opt-level = "z"</code>, <code>lto = true</code>, <code>panic = "abort"</code>, <code>strip = true</code>, отказ от тяжёлых зависимостей.</p>
+
+<h3>Бенчмарки: criterion</h3>
+
+<pre><code>// Cargo.toml: [dev-dependencies] criterion = "0.5"
+use criterion::{black_box, criterion_group, criterion_main, Criterion};
+
+fn bench(c: &mut Criterion) {
+    c.bench_function("sum 1000", |b| {
+        b.iter(|| (0..black_box(1000)).sum::<u64>())
+    });
+}
+criterion_group!(benches, bench);
+criterion_main!(benches);</code></pre>
+
+<p>Criterion даёт статистику (среднее, медиана, доверительный интервал), графики и сравнение прогонов. <code>black_box</code> не даёт оптимизатору выкинуть «бесполезное» вычисление. Для стабильных бенчмарков — стандарт.</p>
+
+<h3>Что проверять при «медленно»</h3>
+
+<ul>
+<li>Собираете ли в release? Dev в разы медленнее.</li>
+<li>Лишние аллокации? Clone в цикле, String вместо &str.</li>
+<li>Лишние проверки границ? Итераторы вместо индексации.</li>
+<li>Аллокации в горячем цикле? Переиспользуйте буферы.</li>
+<li>Профилируйте, а не гадайте: флеймграф покажет виновника.</li>
+</ul>
+
+<div class="tip"><b>Сначала измерьте.</b> Интуиция о производительности почти всегда ошибается. Профилируйте release-сборку, найдите горячую точку, оптимизируйте её, измерьте снова. Итераторы и zero-cost абстракции обычно не виноваты — виноваты аллокации и алгоритмы.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>dbg!</dt><dd>Макрос отладочной печати с возвратом значения.</dd>
+<dt>RUST_BACKTRACE</dt><dd>Переменная для стека вызовов при панике.</dd>
+<dt>flamegraph</dt><dd>Визуализация профиля CPU.</dd>
+<dt>tracing</dt><dd>Структурированное логирование и спаны.</dd>
+<dt>criterion</dt><dd>Статистические бенчмарки.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Вставьте dbg! в выражение и посмотрите вывод.</li>
+<li>Вызовите панику и получите бэктрейс с RUST_BACKTRACE=1.</li>
+<li>Настройте env_logger и поэкспериментируйте с RUST_LOG.</li>
+<li>Соберите release и снимите флеймграф (или samply на macOS).</li>
+<li>Напишите criterion-бенчмарк для своей функции.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

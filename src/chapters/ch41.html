@@ -1,0 +1,148 @@
+<article class="ch" id="ch41" data-part="Часть IX · Низкий уровень и инструменты" data-title="Декларативные макросы: macro_rules!">
+<div class="ch-meta"><span class="num">41</span><span>Часть IX · Низкий уровень и инструменты</span></div>
+<h2>Декларативные макросы: macro_rules!</h2>
+
+<p>Макросы — код, который пишет код. Вы уже пользуетесь ими: <code>println!</code>, <code>vec!</code>, <code>format!</code>, <code>assert!</code>. Восклицательный знак отличает макрос от функции. Макрос разворачивается на этапе компиляции в обычный Rust-код, позволяя делать то, что функциям недоступно: переменное число аргументов, новые синтаксические конструкции, генерацию реализаций.</p>
+
+<h3>Зачем не функция</h3>
+
+<ul>
+<li><code>println!</code> принимает сколько угодно аргументов разных типов и проверяет формат при компиляции.</li>
+<li><code>vec![1, 2, 3]</code> строит вектор из литералов — функция не может принять «список» без среза.</li>
+<li><code>assert_eq!</code> при провале печатает оба выражения и их значения — функция получила бы уже вычисленные значения, но не текст выражений.</li>
+</ul>
+
+<h3>macro_rules!</h3>
+
+<pre><code>macro_rules! square {
+    ($x:expr) => { $x * $x };
+}
+
+fn main() {
+    println!("{}", square!(5));      // 25
+    println!("{}", square!(2 + 3));  // 25
+}</code></pre>
+
+<p>Макрос — набор правил <code>образец =&gt; шаблон</code>. <code>$x:expr</code> захватывает выражение в metavariable <code>$x</code>, шаблон подставляет его. Компилятор пробует правила по порядку.</p>
+
+<h3>Спецификаторы фрагментов</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Спецификатор</th><th>Что захватывает</th></tr>
+<tr><td><code>expr</code></td><td>выражение</td></tr>
+<tr><td><code>ident</code></td><td>идентификатор</td></tr>
+<tr><td><code>ty</code></td><td>тип</td></tr>
+<tr><td><code>pat</code></td><td>образец</td></tr>
+<tr><td><code>stmt</code></td><td>оператор</td></tr>
+<tr><td><code>block</code></td><td>блок</td></tr>
+<tr><td><code>item</code></td><td>элемент (fn, struct…)</td></tr>
+<tr><td><code>tt</code></td><td>дерево токенов (что угодно)</td></tr>
+<tr><td><code>literal</code></td><td>литерал</td></tr>
+<tr><td><code>path</code></td><td>путь</td></tr>
+<tr><td><code>vis</code></td><td>видимость (pub…)</td></tr>
+</table>
+</div>
+
+<h3>Повторения</h3>
+
+<p><code>$( ... ),*</code> — ноль или больше, <code>+</code> — один или больше, <code>?</code> — ноль или один. Разделитель можно менять:</p>
+
+<pre><code>macro_rules! my_vec {
+    ($($x:expr),* $(,)?) => {{
+        let mut v = Vec::new();
+        $( v.push($x); )*
+        v
+    }};
+}
+
+fn main() {
+    let v = my_vec![1, 2, 3];
+    let empty: Vec&lt;i32&gt; = my_vec![];
+    println!("{v:?} {empty:?}");
+}</code></pre>
+
+<p><code>$( v.push($x); )*</code> повторяет push для каждого захваченного <code>$x</code>. Так работает настоящий <code>vec!</code>. Двойные скобки <code>{{ }}</code> создают блок-выражение, чтобы макрос был гигиеничным (внутренний <code>v</code> не конфликтует с внешним).</p>
+
+<h3>Несколько правил</h3>
+
+<pre><code>macro_rules! describe {
+    () => { println!("пусто") };
+    ($x:expr) => { println!("одно: {}", $x) };
+    ($($x:expr),+) => { $( println!("элемент: {}", $x); )+ };
+}
+
+fn main() {
+    describe!();
+    describe!(42);
+    describe!(1, 2, 3);
+}</code></pre>
+
+<h3>Гигиена</h3>
+
+<p>Макросы гигиеничны: идентификаторы, введённые внутри макроса, не конфликтуют с внешними. Поэтому <code>let mut v</code> внутри <code>my_vec!</code> не затронет ваш <code>v</code>. Но metavariable, переданный снаружи, ссылается на внешнее имя — это нужно для <code>assert_eq!(x, y)</code>.</p>
+
+<h3>Свой map-макрос и hashmap</h3>
+
+<pre><code>macro_rules! hashmap {
+    ($($k:expr => $v:expr),* $(,)?) => {{
+        let mut m = std::collections::HashMap::new();
+        $( m.insert($k, $v); )*
+        m
+    }};
+}
+
+fn main() {
+    let m = hashmap!{ "a" => 1, "b" => 2 };
+    println!("{m:?}");
+}</code></pre>
+
+<h3>Экспорт макроса</h3>
+
+<pre><code>#[macro_export]
+macro_rules! my_macro { () => { 42 }; }</code></pre>
+
+<p><code>#[macro_export]</code> делает макрос доступным в корне крейта для внешних потребителей. Без него макрос виден только в своём модуле (с <code>#[macro_use]</code> или <code>use</code> в edition 2018+).</p>
+
+<h3>Макрос против функции</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th>Функция</th><th>Макрос</th></tr>
+<tr><td>Аргументы</td><td>фиксированные типы</td><td>любые, переменное число</td></tr>
+<tr><td>Когда работает</td><td>рантайм</td><td>компиляция</td></tr>
+<tr><td>Доступ к синтаксису</td><td>нет</td><td>да (текст выражений)</td></tr>
+<tr><td>Сложность</td><td>проще</td><td>сложнее отлаживать</td></tr>
+</table>
+</div>
+
+<div class="tip"><b>Не пишите макрос без нужды.</b> Функции и обобщения покрывают большинство задач. Макрос оправдан, когда нужен новый синтаксис, переменное число аргументов или генерация кода (derive, DSL). Макросы сложнее читать и отлаживать — используйте <code>cargo expand</code>, чтобы увидеть развёрнутый код.</div>
+
+<h3>cargo expand</h3>
+
+<pre class="sh"><code>cargo install cargo-expand
+cargo expand            # показать код после разворачивания макросов</code></pre>
+
+<p>Незаменимо для понимания, во что превращается ваш макрос и derive.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>macro_rules!</dt><dd>Декларативный макрос: правила образец → шаблон.</dd>
+<dt>metavariable</dt><dd>$x — захваченный фрагмент.</dd>
+<dt>fragment specifier</dt><dd>expr, ident, ty, tt… — что захватывать.</dd>
+<dt>repetition</dt><dd>$(...),* / + / ? — повторение.</dd>
+<dt>hygiene</dt><dd>Изоляция имён внутри макроса.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите макрос <code>cube!</code> для возведения в куб.</li>
+<li>Реализуйте свой <code>my_vec!</code> с повторением.</li>
+<li>Сделайте макрос <code>hashmap!</code> из пар ключ-значение.</li>
+<li>Напишите макрос с несколькими правилами (0, 1, много аргументов).</li>
+<li>Установите cargo-expand и посмотрите развёртку vec!.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

@@ -1,0 +1,200 @@
+<article class="ch" id="ch24" data-part="Часть V · Обобщения и абстракции" data-title="Итераторы">
+<div class="ch-meta"><span class="num">24</span><span>Часть V · Обобщения и абстракции</span></div>
+<h2>Итераторы</h2>
+
+<p>Итератор — объект, который выдаёт элементы по одному. В Rust это трейт <code>Iterator</code> с единственным обязательным методом <code>next()</code>. Вокруг него построена огромная библиотека адаптеров и потребителей, позволяющая обрабатывать данные декларативно — и без накладных расходов: цепочка итераторов компилируется в такой же цикл, какой вы написали бы вручную.</p>
+
+<h3>Трейт Iterator</h3>
+
+<pre><code>trait Iterator {
+    type Item;
+    fn next(&mut self) -> Option&lt;Self::Item&gt;;
+    // ... десятки методов по умолчанию
+}</code></pre>
+
+<p><code>next()</code> возвращает <code>Some(элемент)</code>, пока элементы есть, и <code>None</code> в конце. Цикл <code>for</code> — это сахар над итератором:</p>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3];
+    // for x in v  разворачивается примерно в:
+    let mut it = v.into_iter();
+    while let Some(x) = it.next() {
+        println!("{x}");
+    }
+}</code></pre>
+
+<h3>Три способа получить итератор</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Метод</th><th>Item</th><th>Коллекция после</th></tr>
+<tr><td><code>.iter()</code></td><td><code>&T</code></td><td>цела</td></tr>
+<tr><td><code>.iter_mut()</code></td><td><code>&mut T</code></td><td>цела, элементы изменены</td></tr>
+<tr><td><code>.into_iter()</code></td><td><code>T</code></td><td>потреблена</td></tr>
+</table>
+</div>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3];
+    let sum: i32 = v.iter().sum();          // заимствуем
+    println!("{sum} {v:?}");                // v жива
+
+    let mut w = vec![1, 2, 3];
+    for x in w.iter_mut() { *x *= 2; }
+    println!("{w:?}");                      // [2, 4, 6]
+
+    let owned: Vec&lt;i32&gt; = v.into_iter().map(|x| x + 1).collect();
+    println!("{owned:?}");                  // v больше нет
+}</code></pre>
+
+<h3>Ленивость</h3>
+
+<p>Адаптеры (map, filter, …) <b>ничего не делают</b>, пока не появится потребитель (collect, sum, for, next). Они лишь строят описание обработки:</p>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3, 4];
+    let lazy = v.iter().map(|x| { println!("map {x}"); x * 2 });
+    println!("ещё ничего не напечатано");
+    let result: Vec&lt;i32&gt; = lazy.collect();   // вот теперь map выполнится
+    println!("{result:?}");
+}</code></pre>
+
+<h3>Адаптеры</h3>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3, 4, 5, 6];
+    let out: Vec&lt;i32&gt; = v.iter()
+        .filter(|x| *x % 2 == 0)   // оставить чётные
+        .map(|x| x * 10)           // умножить
+        .take(2)                   // взять первые 2
+        .collect();
+    println!("{out:?}");           // [20, 40]
+
+    for (i, x) in v.iter().enumerate() { print!("{i}:{x} "); }
+    println!();
+
+    let a = [1, 2]; let b = [3, 4];
+    let zipped: Vec&lt;_&gt; = a.iter().zip(b.iter()).collect();
+    println!("{zipped:?}");        // [(1, 3), (2, 4)]
+
+    let chained: Vec&lt;&i32&gt; = a.iter().chain(b.iter()).collect();
+    println!("{chained:?}");
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Адаптер</th><th>Что делает</th></tr>
+<tr><td><code>map(f)</code></td><td>преобразует каждый элемент</td></tr>
+<tr><td><code>filter(p)</code></td><td>оставляет подходящие</td></tr>
+<tr><td><code>filter_map(f)</code></td><td>map + filter (f возвращает Option)</td></tr>
+<tr><td><code>enumerate()</code></td><td>пары (индекс, элемент)</td></tr>
+<tr><td><code>zip(other)</code></td><td>пары из двух итераторов</td></tr>
+<tr><td><code>take(n)</code> / <code>skip(n)</code></td><td>взять / пропустить n</td></tr>
+<tr><td><code>chain(other)</code></td><td>склеить два итератора</td></tr>
+<tr><td><code>flat_map(f)</code></td><td>map + выравнивание вложенности</td></tr>
+<tr><td><code>rev()</code></td><td>в обратную сторону</td></tr>
+<tr><td><code>peekable()</code></td><td>позволяет заглянуть вперёд</td></tr>
+<tr><td><code>inspect(f)</code></td><td>подсмотреть, не меняя</td></tr>
+<tr><td><code>step_by(n)</code></td><td>каждый n-й</td></tr>
+</table>
+</div>
+
+<h3>Потребители</h3>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3, 4, 5];
+    println!("{}", v.iter().sum::<i32>());        // 15
+    println!("{}", v.iter().product::<i32>());    // 120
+    println!("{}", v.iter().count());             // 5
+    println!("{:?}", v.iter().max());             // Some(5)
+    println!("{:?}", v.iter().find(|&&x| x > 3)); // Some(4)
+    println!("{}", v.iter().any(|&x| x > 4));     // true
+    println!("{}", v.iter().all(|&x| x > 0));     // true
+    let folded = v.iter().fold(0, |acc, x| acc + x);
+    println!("{folded}");                          // 15
+    let s: String = ["a", "b"].iter().copied().collect();
+    println!("{s}");                               // ab
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Потребитель</th><th>Результат</th></tr>
+<tr><td><code>collect()</code></td><td>коллекция (Vec, String, HashMap…)</td></tr>
+<tr><td><code>sum()</code> / <code>product()</code></td><td>сумма / произведение</td></tr>
+<tr><td><code>count()</code> / <code>last()</code> / <code>nth(n)</code></td><td>число / последний / n-й</td></tr>
+<tr><td><code>fold(init, f)</code> / <code>reduce(f)</code></td><td>свёртка</td></tr>
+<tr><td><code>find(p)</code> / <code>position(p)</code></td><td>первый подходящий / его индекс</td></tr>
+<tr><td><code>any(p)</code> / <code>all(p)</code></td><td>хоть один / все</td></tr>
+<tr><td><code>max()</code> / <code>min()</code></td><td>максимум / минимум</td></tr>
+<tr><td><code>for_each(f)</code></td><td>действие над каждым</td></tr>
+</table>
+</div>
+
+<h3>collect и turbofish</h3>
+
+<p><code>collect()</code> обобщён по типу результата — часто нужна аннотация или turbofish:</p>
+
+<pre><code>fn main() {
+    let v: Vec&lt;i32&gt; = (0..5).collect();
+    let s = (0..5).map(|x| x.to_string()).collect::<String>();
+    let set: std::collections::HashSet&lt;i32&gt; = [1, 2, 2, 3].into_iter().collect();
+    println!("{v:?} {s} {set:?}");
+}</code></pre>
+
+<h3>Свой итератор</h3>
+
+<p>Реализовать <code>Iterator</code> — значит определить <code>next()</code>. Все остальные методы достанутся бесплатно:</p>
+
+<pre><code>struct Counter { count: u32, max: u32 }
+
+impl Counter {
+    fn new(max: u32) -> Self { Self { count: 0, max } }
+}
+
+impl Iterator for Counter {
+    type Item = u32;
+    fn next(&mut self) -> Option&lt;u32&gt; {
+        if self.count < self.max {
+            self.count += 1;
+            Some(self.count)
+        } else {
+            None
+        }
+    }
+}
+
+fn main() {
+    let c = Counter::new(5);
+    let sum: u32 = c.filter(|x| x % 2 == 0).sum();
+    println!("{sum}");   // 6 (2+4)
+}</code></pre>
+
+<p>Один метод <code>next</code> — и у вас работают map, filter, sum, collect и вся библиотека. Это сила трейтов с методами по умолчанию.</p>
+
+<h3>Производительность</h3>
+
+<p>Итераторы — zero-cost. Цепочка <code>.iter().map().filter().sum()</code> компилируется в один цикл без промежуточных коллекций и виртуальных вызовов. Часто она <b>быстрее</b> наивного ручного цикла с индексацией, потому что нет проверок границ на каждом шаге. Не бойтесь итераторов ради «скорости» — бойтесь их ради читаемости, и то редко.</p>
+
+<div class="tip"><b>Итераторный стиль — идиоматичный Rust.</b> Вместо «завести mut-переменную, цикл, if, push» пишите цепочку адаптеров и collect. Она короче, декларативнее и меньше подвержена ошибкам. Clippy часто сам предлагает заменить цикл итератором.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Iterator / Item</dt><dd>Трейт с next() / тип выдаваемых элементов.</dd>
+<dt>adapter</dt><dd>Ленивый преобразователь итератора (map, filter…).</dd>
+<dt>consumer</dt><dd>Метод, запускающий итерацию (collect, sum, for).</dd>
+<dt>lazy</dt><dd>Ленивость: адаптеры не работают без потребителя.</dd>
+<dt>IntoIterator</dt><dd>Трейт «можно превратить в итератор», основа for.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Соберите квадраты чётных чисел от 1 до 20 одной цепочкой итераторов.</li>
+<li>Посчитайте сумму, произведение, максимум и число элементов вектора.</li>
+<li>Склейте два вектора через chain и разверните через rev.</li>
+<li>Реализуйте свой итератор, выдающий числа Фибоначчи, и возьмите первые 10.</li>
+<li>Соберите строку из вектора слов через collect::&lt;String&gt;() и через join.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

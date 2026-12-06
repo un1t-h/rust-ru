@@ -1,0 +1,121 @@
+<article class="ch" id="ch30" data-part="Часть VII · Умные указатели" data-title="Box<T>: данные в куче">
+<div class="ch-meta"><span class="num">30</span><span>Часть VII · Умные указатели</span></div>
+<h2>Box<T>: данные в куче</h2>
+
+<p>Умный указатель — структура, которая владеет данными и ведёт себя как ссылка, но добавляет поведение. <code>Box&lt;T&gt;</code> — простейший: кладёт значение в кучу и владеет им единолично. Это аналог <code>std::unique_ptr</code> в C++ или «malloc с автоматическим free».</p>
+
+<h3>Зачем Box</h3>
+
+<ul>
+<li><b>Рекурсивные типы.</b> Тип, содержащий сам себя, имеет бесконечный размер. Box разрывает рекурсию указателем фиксированного размера.</li>
+<li><b>Перенос больших данных.</b> Переместить Box — скопировать указатель, а не мегабайты.</li>
+<li><b>Трейт-объекты.</b> <code>Box&lt;dyn Trait&gt;</code> хранит значение неизвестного размера (глава 22).</li>
+<li><b>Точный контроль размещения.</b> Данные точно в куче, а не на стеке.</li>
+</ul>
+
+<pre><code>fn main() {
+    let b = Box::new(5);        // 5 в куче
+    println!("{}", b);          // авто-разыменование
+    println!("{}", *b + 1);     // явное разыменование: 6
+}                               // b выходит — куча освобождена</code></pre>
+
+<h3>Рекурсивный тип: связный список</h3>
+
+<p>Без Box компилятор не сможет вычислить размер:</p>
+
+<pre><code>enum List {
+    Cons(i32, List),   // ошибка: рекурсивный тип имеет бесконечный размер
+    Nil,
+}</code></pre>
+
+<pre class="plain"><code>error[E0072]: recursive type `List` has infinite size
+  = help: insert some indirection (e.g., a `Box`, `Rc`, or `&`) to break the cycle</code></pre>
+
+<p>С Box — работает:</p>
+
+<pre><code>#[derive(Debug)]
+enum List {
+    Cons(i32, Box&lt;List&gt;),
+    Nil,
+}
+
+use List::{Cons, Nil};
+
+fn main() {
+    let list = Cons(1, Box::new(Cons(2, Box::new(Cons(3, Box::new(Nil))))));
+    println!("{list:?}");
+
+    // сумма элементов рекурсией
+    fn sum(l: &List) -> i32 {
+        match l {
+            Cons(x, rest) => x + sum(rest),
+            Nil => 0,
+        }
+    }
+    println!("{}", sum(&list)); // 6
+}</code></pre>
+
+<p>Теперь размер <code>List</code> конечен: это тег плюс либо (i32 + указатель), либо ничего. Указатель Box имеет фиксированный размер (8 байт), независимо от того, что за ним.</p>
+
+<div class="note"><b>Box — это владение, а не заимствование.</b> В отличие от <code>&T</code>, Box владеет данными и освобождает их при уничтожении. В отличие от <code>Rc</code>, владелец один. Box нельзя копировать (если T не Copy), можно перемещать.</div>
+
+<h3>Box и трейт-объекты</h3>
+
+<pre><code>trait Animal { fn speak(&self) -> String; }
+struct Dog; struct Cat;
+impl Animal for Dog { fn speak(&self) -> String { "гав".into() } }
+impl Animal for Cat { fn speak(&self) -> String { "мяу".into() } }
+
+fn main() {
+    let animals: Vec&lt;Box&lt;dyn Animal&gt;&gt; = vec![Box::new(Dog), Box::new(Cat)];
+    for a in &animals { println!("{}", a.speak()); }
+}</code></pre>
+
+<p><code>dyn Animal</code> не имеет известного размера, поэтому его нельзя хранить прямо — нужен Box (или другой указатель). Это главный способ делать разнотипные коллекции.</p>
+
+<h3>Box против & против Rc</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th><code>Box&lt;T&gt;</code></th><th><code>&T</code></th><th><code>Rc&lt;T&gt;</code></th></tr>
+<tr><td>Владение</td><td>единоличное</td><td>нет (заимствует)</td><td>разделяемое</td></tr>
+<tr><td>Память</td><td>куча</td><td>где угодно</td><td>куча</td></tr>
+<tr><td>Освобождение</td><td>при drop Box</td><td>не освобождает</td><td>когда счётчик = 0</td></tr>
+<tr><td>Потоки</td><td>можно (если T: Send)</td><td>—</td><td>нельзя (Rc не Sync)</td></tr>
+</table>
+</div>
+
+<h3>Полезные методы</h3>
+
+<pre><code>fn main() {
+    let b = Box::new(String::from("привет"));
+    let s: String = *b;          // достать значение из кучи (перемещение)
+    println!("{s}");
+
+    let leaked: &'static mut i32 = Box::leak(Box::new(5)); // намеренная утечка
+    *leaked += 1;
+    println!("{leaked}");        // 6
+}</code></pre>
+
+<p><code>Box::leak</code> превращает Box в <code>&'static mut</code>, намеренно не освобождая память. Иногда нужно для глобальных структур; обычно — избегайте. <code>Box::into_raw</code> / <code>from_raw</code> — для FFI (глава 39).</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Box&lt;T&gt;</dt><dd>Единоличный владелец значения в куче.</dd>
+<dt>indirection</dt><dd>Косвенность: указатель фиксированного размера разрывает рекурсию.</dd>
+<dt>Box&lt;dyn Trait&gt;</dt><dd>Трейт-объект в куче для разнотипных коллекций.</dd>
+<dt>Box::leak</dt><dd>Намеренная утечка ради &'static.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Реализуйте связный список на Box и функцию длины.</li>
+<li>Попробуйте объявить рекурсивный enum без Box и прочитайте ошибку.</li>
+<li>Создайте <code>Vec&lt;Box&lt;dyn Animal&gt;&gt;</code> из трёх типов.</li>
+<li>Перенесите большую структуру через Box и объясните, почему это дёшево.</li>
+<li>Достаньте значение из Box через <code>*</code> и используйте его.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

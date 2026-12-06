@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Стандартная библиотека Rust — справочник на русском</title>
+<meta name="description" content="Справочник по стандартной библиотеке Rust на русском: типы, трейты, методы Vec, String, Option, Result, итераторы, коллекции, многопоточность, файлы и макросы с живым поиском.">
+<link rel="canonical" href="https://un1t-h.github.io/rust-ru/reference.html">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Язык Rust по-русски">
+<meta property="og:locale" content="ru_RU">
+<meta property="og:url" content="https://un1t-h.github.io/rust-ru/reference.html">
+<meta property="og:title" content="Стандартная библиотека Rust — справочник на русском">
+<meta property="og:image" content="https://un1t-h.github.io/rust-ru/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1B5C82">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='5' fill='%231B5C82'/><text x='16' y='24' font-family='monospace' font-size='22' font-weight='bold' fill='%23ffffff' text-anchor='middle'>f</text></svg>">
+<meta property="og:description" content="Справочник по стандартной библиотеке Rust на русском: типы, трейты, методы Vec, String, Option, Result, итераторы, коллекции, многопоточность, файлы и макросы с живым поиском.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans+Condensed:wght@600;700&family=IBM+Plex+Sans:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --paper:#F5F5F5; --card:#FFFFFF; --ink:#171717; --muted:#6E6E6E; --rule:#E0E0E0;
+  --accent:#1B5C82;
+  --sans:"IBM Plex Sans",system-ui,sans-serif;
+  --cond:"IBM Plex Sans Condensed","IBM Plex Sans",system-ui,sans-serif;
+  --mono:"IBM Plex Mono",ui-monospace,Menlo,monospace;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:140px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+body{margin:0;background:var(--paper);color:var(--ink);font:400 15px/1.5 var(--sans);-webkit-font-smoothing:antialiased}
+.wrap{max-width:1120px;margin:0 auto;padding:0 20px}
+
+header{padding:52px 0 26px}
+.back{font:500 11px var(--mono);color:var(--muted);text-decoration:none;letter-spacing:.05em}
+.back:hover{color:var(--ink)}
+.kicker{font:500 12px/1 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-top:16px}
+h1{font:700 clamp(40px,8vw,80px)/0.9 var(--cond);letter-spacing:-.02em;margin:14px 0 0}
+h1 .dim{color:var(--muted);font-weight:600}
+.lede{margin:16px 0 0;max-width:60ch;color:#3A3A3A}
+.lede code{font:500 13px var(--mono);background:#E9E9E9;padding:1px 5px;border-radius:3px}
+
+.bar{
+  position:sticky;top:0;z-index:20;background:rgba(245,245,245,.94);
+  backdrop-filter:blur(8px);border-bottom:1px solid var(--rule);padding:12px 0 10px;margin-top:26px;
+}
+.searchrow{display:flex;gap:12px;align-items:center}
+#q{
+  flex:1;font:400 15px var(--sans);padding:11px 14px;
+  border:1px solid var(--rule);border-radius:4px;background:var(--card);color:var(--ink);
+}
+#q:focus{outline:none;border-color:var(--accent);box-shadow:0 0 0 3px rgba(27,92,130,.1)}
+#count{font:500 12px var(--mono);color:var(--muted);white-space:nowrap;letter-spacing:.04em}
+.hint{font:500 10.5px var(--mono);color:#A8A8A8;border:1px solid var(--rule);border-radius:2px;padding:3px 6px;background:#fff}
+#nav{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px}
+.chip{
+  display:inline-flex;align-items:center;gap:7px;text-decoration:none;color:#3A3A3A;
+  font:500 12.5px var(--sans);background:var(--card);border:1px solid var(--rule);
+  border-radius:3px;padding:5px 10px;white-space:nowrap;
+}
+.chip:hover{border-color:#B0B0B0;color:var(--ink)}
+.chip .sw{width:8px;height:8px;border-radius:1px;flex:none}
+.chip .n{font:500 10.5px var(--mono);color:#A0A0A0}
+.chip.off{opacity:.35}
+
+main{padding:8px 0 90px}
+section{margin-top:44px}
+section[hidden]{display:none}
+.sec-head{display:flex;align-items:center;gap:11px;margin-bottom:6px}
+.sec-bar{width:5px;height:26px;border-radius:1px;flex:none}
+h2{font:700 27px/1 var(--cond);letter-spacing:-.01em;margin:0}
+h2 .hdr{font:500 12px var(--mono);color:var(--muted);margin-left:10px;letter-spacing:0}
+.sec-note{font-size:14px;color:#4A4A4A;margin:0 0 16px;max-width:78ch}
+.sec-note code{font:500 12.5px var(--mono);background:#E9E9E9;padding:1px 5px;border-radius:3px}
+
+.rows{background:var(--card);border:1px solid var(--rule);border-radius:4px;overflow:hidden}
+.row{
+  display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);
+  gap:18px;padding:9px 14px;border-top:1px solid #F0F0F0;align-items:start;
+}
+.row:first-child{border-top:none}
+.row:hover{background:#FAFAFA}
+.row[hidden]{display:none}
+.sig{font:400 12.9px/1.5 var(--mono);color:#2A2A2A;word-break:break-word}
+.sig b{font-weight:600;color:var(--ink)}
+.ru{font-size:13.8px;line-height:1.45;color:#454545}
+.tag{
+  display:inline-block;font:500 9.5px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;
+  padding:3px 5px;border-radius:2px;margin-left:7px;vertical-align:1px;white-space:nowrap;
+}
+.tag.type{background:#EFEFEF;color:#5A5A5A}
+.tag.trait{background:#EAF2F7;color:#1B5C82}
+.tag.macro{background:#EDEAF7;color:#4A3B8F}
+.tag.method{background:#E9F3EC;color:#1F6B36}
+.tag.unsafe{background:#F2EFE6;color:#6B5A21}
+.tag.risk{background:#FBEAEC;color:#A81B2E}
+.tag.async{background:#E6F1F1;color:#0F5E52}
+
+.empty{
+  background:var(--card);border:1px dashed #CFCFCF;border-radius:4px;
+  padding:34px;text-align:center;color:var(--muted);margin-top:26px;
+}
+.empty b{display:block;font:700 20px var(--cond);color:var(--ink);margin-bottom:6px}
+
+footer{margin-top:60px;padding:24px 0 60px;border-top:1px solid var(--rule);font-size:13px;color:var(--muted)}
+footer a{color:var(--ink)}
+
+@media (max-width:760px){
+  header{padding-top:36px}
+  .row{grid-template-columns:1fr;gap:5px;padding:11px 13px}
+  .sig{font-size:12.4px}
+  .searchrow .hint{display:none}
+  html{scroll-padding-top:170px}
+}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header>
+  <a class="back" href="index.html">← rust-ru</a>
+  <div class="kicker">Стандартная библиотека · core · alloc · std</div>
+  <h1>Справочник <span class="dim">std</span></h1>
+  <p class="lede">Типы, трейты, методы и макросы стандартной библиотеки Rust с переводом на русский. Ищите по имени или по смыслу — «добавить в вектор», «достать из Option», «захватить мьютекс», «прочитать файл». Сигнатуры упрощены для чтения; точные — в <code>doc.rust-lang.org/std</code>.</p>
+</header>
+
+<div class="bar">
+  <div class="searchrow">
+    <input id="q" type="search" placeholder="Поиск: push, unwrap, мьютекс, итератор…" autocomplete="off" spellcheck="false" aria-label="Поиск по справочнику">
+    <span class="hint">/</span>
+    <span id="count"></span>
+  </div>
+  <div id="nav"></div>
+</div>
+
+<main id="out"></main>
+
+<footer>
+  Часть проекта <a href="index.html">rust-ru</a>. Текст справочника — CC BY 4.0.
+  Сигнатуры сверены со стандартной библиотекой Rust (stable). Значком <span class="tag risk">осторожно</span> отмечены методы, которые паникуют или легко приводят к ошибкам.
+</footer>
+</div>
+
+<script>
+const DATA = [
+{id:"prim", name:"Скалярные типы", hdr:"core::primitive", color:"#1B5C82",
+ note:"Целые, дробные, bool, char и особые типы. Целые знаковые (i) и беззнаковые (u) от 8 до 128 бит; isize/usize — размером с указатель. Все целые имеют методы безопасной арифметики (checked/saturating/wrapping/overflowing).",
+ items:[
+["i8 · i16 · i32 · i64 · i128 · isize","Знаковые целые. i32 — по умолчанию для литералов","type"],
+["u8 · u16 · u32 · u64 · u128 · usize","Беззнаковые целые. usize — для индексов и длин","type"],
+["f32 · f64","Дробные IEEE 754. f64 — по умолчанию","type"],
+["bool","true / false, 1 байт","type"],
+["char","Unicode-скаляр, 4 байта (не байт!)","type"],
+["()","Unit: пустой кортеж, «ничего», аналог void","type"],
+["!","Never: тип расходящейся функции (panic, loop, exit)","type"],
+["i32::MIN · i32::MAX","Границы диапазона типа (есть у всех целых)","type"],
+["x.checked_add(y) -> Option<T>","Сложение с проверкой: None при переполнении","method"],
+["x.saturating_add(y) -> T","Сложение с прижатием к границе диапазона","method"],
+["x.wrapping_add(y) -> T","Сложение с заворачиванием по модулю","method"],
+["x.overflowing_add(y) -> (T, bool)","Сложение: результат и флаг переноса","method"],
+["x.pow(n) · x.abs() · x.signum()","Степень / модуль / знак целого","method"],
+["x.count_ones() · x.leading_zeros()","Число единичных бит / ведущих нулей","method"],
+["x.rotate_left(n) · x.swap_bytes()","Циклический сдвиг / перестановка байтов","method"],
+["x.to_be_bytes() · x.to_le_bytes()","Байты в big/little-endian порядке","method"],
+["T::from_str_radix(s, base) -> Result","Разбор строки в число с основанием системы","method"],
+["f64::sqrt · powf · sin · cos · ln","Математические функции дробных","method"],
+["f64::floor · ceil · round · trunc","Округления: вниз / вверх / к ближайшему / к нулю","method"],
+["f64::is_nan · is_infinite · is_finite","Проверки особых значений","method"],
+["f64::mul_add(a, b)","x*a+b с одним округлением (точнее)","method"],
+]},
+
+{id:"str", name:"Строки: String и &str", hdr:"alloc::string · core::str", color:"#8A4B08",
+ note:"String — владеющая строка в куче (UTF-8), &str — срез-вид. Индексы байтовые; .len() — байты, .chars().count() — символы. Прямой индексации s[0] нет.",
+ items:[
+["String::new() -> String","Пустая строка","method"],
+["String::from(s) · s.to_string()","Создать String из &str","method"],
+["String::with_capacity(n)","Зарезервировать ёмкость","method"],
+["s.push(c) · s.push_str(t)","Добавить char / &str в конец","method"],
+["s.insert(i, c) · s.insert_str(i, t)","Вставить по байтовому индексу","method"],
+["s.pop() -> Option<char>","Убрать и вернуть последний символ","method"],
+["s.len() · s.is_empty()","Длина в байтах / пуста ли","method"],
+["s.capacity()","Выделенная ёмкость буфера","method"],
+["s.as_str() -> &str","Получить срез всей строки","method"],
+["s.chars() -> Chars","Итератор по Unicode-скалярам","method"],
+["s.bytes() -> Bytes","Итератор по байтам","method"],
+["s.char_indices()","Итератор (байтовый индекс, char)","method"],
+["s.trim() · trim_start · trim_end","Убрать пробелы по краям","method"],
+["s.to_lowercase() · to_uppercase()","Регистр с учётом Unicode","method"],
+["s.contains(p) · starts_with · ends_with","Поиск подстроки","method"],
+["s.find(p) -> Option<usize>","Байтовый индекс первого вхождения","method"],
+["s.replace(from, to) -> String","Замена всех вхождений","method"],
+["s.split(sep) · split_whitespace()","Разбиение на части","method"],
+["s.lines()","Итератор по строкам","method"],
+["s.parse::<T>() -> Result<T, E>","Разбор строки в число/другой тип","method"],
+["&s[0..2]","Срез по байтовым границам символов","risk:паника не на границе символа"],
+]},
+
+{id:"vec", name:"Вектор и срезы", hdr:"alloc::vec · core::slice", color:"#1F6B36",
+ note:"Vec<T> — растущий массив в куче. &[T] — срез-вид на последовательность. Индексация v[i] паникует за границей; v.get(i) возвращает Option. Три способа перебора: iter (&T), iter_mut (&mut T), into_iter (T).",
+ items:[
+["Vec::new() · vec![...]","Пустой вектор / макрос с элементами","method"],
+["Vec::with_capacity(n)","Зарезервировать ёмкость","method"],
+["v.push(x) · v.pop() -> Option<T>","Добавить / убрать с конца","method"],
+["v.insert(i, x) · v.remove(i) -> T","Вставить / удалить по индексу (O(n))","method"],
+["v.len() · v.capacity() · v.is_empty()","Длина / ёмкость / пустота","method"],
+["v[i]","Доступ по индексу","risk:паника за границей"],
+["v.get(i) -> Option<&T>","Безопасный доступ","method"],
+["v.first() · v.last() -> Option<&T>","Первый / последний элемент","method"],
+["v.iter() · iter_mut() · into_iter()","Итераторы: &T / &mut T / T","method"],
+["v.retain(|x| ...)","Оставить подходящие","method"],
+["v.dedup()","Убрать соседние дубликаты","method"],
+["v.sort() · sort_by_key(|x| ...)","Сортировка (нужен Ord)","method"],
+["v.extend(iter) · v.append(&mut other)","Добавить из итератора / другого вектора","method"],
+["v.split_off(i) -> Vec<T>","Отделить хвост в новый вектор","method"],
+["v.truncate(n) · v.clear()","Обрезать / очистить","method"],
+["v.resize(n, val)","Изменить длину с заполнением","method"],
+["v.contains(&x) · v.binary_search(&x)","Линейный / двоичный поиск","method"],
+["v.swap(i, j) · v.reverse()","Поменять местами / развернуть","method"],
+["v.drain(range)","Удалить диапазон, вернув итератор","method"],
+["slice.windows(n) · chunks(n)","Скользящие окна / непересекающиеся куски","method"],
+["slice.split_at(i) -> (&[T], &[T])","Разрезать срез на две части","method"],
+["slice.join(sep) · concat()","Склеить элементы","method"],
+]},
+
+{id:"coll", name:"Коллекции", hdr:"std::collections", color:"#7A2E4E",
+ note:"HashMap/HashSet — хеш-таблицы (O(1), без порядка). BTreeMap/BTreeSet — деревья (O(log n), с порядком и range). VecDeque — двусторонняя очередь. Ключ HashMap требует Eq+Hash, BTreeMap — Ord.",
+ items:[
+["HashMap::new() · HashMap::from([...])","Создать карту","method"],
+["m.insert(k, v) -> Option<V>","Вставить, вернуть старое значение","method"],
+["m.get(&k) -> Option<&V> · get_mut","Достать значение по ключу","method"],
+["m.remove(&k) -> Option<V>","Удалить по ключу","method"],
+["m.contains_key(&k) · m.len()","Есть ли ключ / число пар","method"],
+["m.entry(k).or_insert(v)","Вставить если нет, вернуть &mut V","method"],
+["m.entry(k).or_insert_with(f) · or_default()","Ленивая / Default вставка","method"],
+["m.keys() · values() · values_mut()","Итераторы ключей / значений","method"],
+["m.iter() · m.drain()","Перебор пар / очистка с итератором","method"],
+["HashSet::new() · s.insert(x) -> bool","Множество; insert вернёт false для дубликата","method"],
+["s.contains(&x) · s.remove(&x)","Проверка / удаление","method"],
+["a.union(&b) · intersection(&b)","Объединение / пересечение множеств","method"],
+["a.difference(&b) · symmetric_difference(&b)","Разность / симметрическая разность","method"],
+["BTreeMap::new() · insert · get · remove","Карта с порядком по ключу","method"],
+["m.range(a..b)","Диапазон ключей (только BTree)","method"],
+["m.first_key_value() · last_key_value()","Первая / последняя пара","method"],
+["VecDeque::new()","Двусторонняя очередь (кольцевой буфер)","method"],
+["dq.push_back(x) · push_front(x)","Добавить с конца / начала (O(1))","method"],
+["dq.pop_back() · pop_front() -> Option<T>","Убрать с конца / начала","method"],
+]},
+
+{id:"option", name:"Option<T>", hdr:"core::option", color:"#0F5E52",
+ note:"Some(T) или None — типобезопасная замена null. Компилятор заставляет обработать оба случая. unwrap() паникует на None; в продакшне предпочитайте match, if let, unwrap_or или ?.",
+ items:[
+["Some(T) · None","Варианты Option","type"],
+["o.is_some() · o.is_none()","Проверка варианта","method"],
+["o.unwrap() -> T","Достать значение","risk:паника на None"],
+["o.expect(msg) -> T","Достать или паника с сообщением","risk:паника на None"],
+["o.unwrap_or(d) -> T","Достать или значение по умолчанию","method"],
+["o.unwrap_or_else(f) -> T","Достать или лениво вычислить","method"],
+["o.unwrap_or_default() -> T","Достать или Default","method"],
+["o.map(f) -> Option<U>","Преобразовать содержимое Some","method"],
+["o.map_or(d, f) -> U","Преобразовать или значение по умолчанию","method"],
+["o.and_then(f) -> Option<U>","Цепочка операций с Option (flatMap)","method"],
+["o.filter(|x| ...) -> Option<T>","Some если предикат истинен","method"],
+["o.ok_or(e) -> Result<T, E>","Превратить в Result","method"],
+["o.zip(other) -> Option<(T, U)>","Пара если оба Some","method"],
+["o.take() -> Option<T>","Забрать значение, оставив None","method"],
+["o.replace(v) -> Option<T>","Заменить, вернув старое","method"],
+["o.as_ref() -> Option<&T>","Option ссылки без перемещения","method"],
+["o.copied() · o.cloned()","Option<&T> → Option<T>","method"],
+["o.flatten() -> Option<T>","Option<Option<T>> → Option<T>","method"],
+]},
+
+{id:"result", name:"Result<T, E>", hdr:"core::result", color:"#BE2137",
+ note:"Ok(T) или Err(E) — recoverable ошибка как значение. Оператор ? досрочно возвращает Err из функции. unwrap/expect паникуют на Err. Для своих ошибок — enum + Display + Error + From.",
+ items:[
+["Ok(T) · Err(E)","Варианты Result","type"],
+["r.is_ok() · r.is_err()","Проверка варианта","method"],
+["r.unwrap() -> T","Достать Ok","risk:паника на Err"],
+["r.expect(msg) -> T","Достать Ok или паника с текстом","risk:паника на Err"],
+["r.unwrap_or(d) · unwrap_or_else(f)","Достать или значение по умолчанию","method"],
+["r.map(f) -> Result<U, E>","Преобразовать Ok","method"],
+["r.map_err(f) -> Result<T, F>","Преобразовать Err","method"],
+["r.and_then(f) -> Result<U, E>","Цепочка операций с Result","method"],
+["r.ok() -> Option<T> · r.err() -> Option<E>","Превратить в Option","method"],
+["r.inspect(f) · inspect_err(f)","Подсмотреть значение, не меняя","method"],
+["expr?","Досрочный возврат Err (или None) из функции","macro"],
+["Box<dyn Error>","«Любая ошибка» — трейт-объект","type"],
+["std::error::Error","Трейт ошибки (source, description)","trait"],
+]},
+
+{id:"iter", name:"Итераторы", hdr:"core::iter", color:"#4A3B8F",
+ note:"Iterator — трейт с next() -> Option<Item>. Адаптеры ленивы, потребители запускают итерацию. Цепочки компилируются в эффективные циклы (zero-cost). for — сахар над IntoIterator.",
+ items:[
+["it.next() -> Option<Item>","Следующий элемент (обязательный метод)","method"],
+["it.map(f)","Преобразовать каждый элемент","method"],
+["it.filter(|x| ...)","Оставить подходящие","method"],
+["it.filter_map(f)","map + filter (f возвращает Option)","method"],
+["it.enumerate()","Пары (индекс, элемент)","method"],
+["it.zip(other)","Пары из двух итераторов","method"],
+["it.chain(other)","Склеить два итератора","method"],
+["it.take(n) · skip(n)","Взять / пропустить n","method"],
+["it.take_while(p) · skip_while(p)","Брать / пропускать пока условие","method"],
+["it.peekable()","Позволяет заглянуть вперёд (peek)","method"],
+["it.rev()","В обратную сторону (DoubleEnded)","method"],
+["it.step_by(n)","Каждый n-й элемент","method"],
+["it.inspect(f)","Подсмотреть, не меняя","method"],
+["it.flat_map(f) · flatten()","Выровнять вложенность","method"],
+["it.copied() · cloned()","&T → T","method"],
+["it.collect::<C>()","Собрать в коллекцию (Vec, String, HashMap…)","method"],
+["it.sum::<T>() · product::<T>()","Сумма / произведение","method"],
+["it.count() · last() · nth(n)","Число / последний / n-й","method"],
+["it.fold(init, f) · reduce(f)","Свёртка","method"],
+["it.find(p) · position(p)","Первый подходящий / его индекс","method"],
+["it.any(p) · all(p)","Хоть один / все","method"],
+["it.max() · min() · max_by_key(f)","Максимум / минимум","method"],
+["it.for_each(f)","Действие над каждым","method"],
+["Iterator","Трейт итератора","trait"],
+["IntoIterator","Трейт «можно превратить в итератор», основа for","trait"],
+]},
+
+{id:"traits", name:"Ключевые трейты", hdr:"core · std", color:"#1B5C82",
+ note:"Трейты описывают поведение типа. Многие выводятся через #[derive(...)]. Display — для {}, Debug — для {:?}. From/Into — конверсия. Send/Sync — потокобезопасность. Deref — автоприведение ссылок.",
+ items:[
+["Display","Форматирование {} (для пользователя)","trait"],
+["Debug","Форматирование {:?} (отладка), derive","trait"],
+["Clone",".clone() — явная копия","trait"],
+["Copy","Неявное побитовое копирование (стековые типы)","trait"],
+["Default","::default() — значение по умолчанию","trait"],
+["PartialEq · Eq","Сравнение == / !=","trait"],
+["PartialOrd · Ord","Сравнение < > , сортировка","trait"],
+["Hash","Хеширование (ключ HashMap)","trait"],
+["From<T> · Into<T>","Конверсия типов; From даёт Into автоматически","trait"],
+["TryFrom<T> · TryInto<T>","Конверсия с проверкой (Result)","trait"],
+["AsRef<T> · AsMut<T>","Дешёвое заимствование как &T","trait"],
+["Deref · DerefMut","Оператор * и автоприведение ссылок","trait"],
+["Drop","Деструктор при выходе владельца","trait"],
+["Fn · FnMut · FnOnce","Трейты замыканий по способу захвата","trait"],
+["Send","Тип можно передать в другой поток","trait"],
+["Sync","Тип можно разделить ссылкой между потоками","trait"],
+["Sized","Размер известен при компиляции","trait"],
+["Add · Sub · Mul · Div · Rem","Перегрузка арифметических операторов","trait"],
+["Index · IndexMut","Перегрузка [] ","trait"],
+["Read · Write","Ввод-вывод потоков байтов","trait"],
+["ToString",".to_string() (выводится из Display)","trait"],
+]},
+
+{id:"smart", name:"Умные указатели", hdr:"alloc · core::cell", color:"#6B5A21",
+ note:"Box — единоличный владелец в куче. Rc/Arc — разделяемое владение (подсчёт ссылок). RefCell/Cell — внутренняя изменяемость. Rc/RefCell не для потоков; для потоков — Arc/Mutex.",
+ items:[
+["Box::new(x) -> Box<T>","Положить значение в кучу","method"],
+["Box::leak(b) -> &'static mut T","Намеренная утечка ради 'static","risk:утечка памяти"],
+["Box::into_raw · from_raw","Сырой указатель для FFI","unsafe"],
+["Rc::new(x) · Rc::clone(&r)","Разделяемое владение (один поток)","method"],
+["Rc::strong_count(&r) · weak_count","Число сильных / слабых ссылок","method"],
+["Rc::downgrade(&r) -> Weak","Слабая ссылка (не мешает освобождению)","method"],
+["Arc::new(x) · Arc::clone(&a)","Атомарный подсчёт ссылок (потоки)","method"],
+["Weak::upgrade() -> Option<Rc<T>>","Слабая → сильная, если данные живы","method"],
+["RefCell::new(x)","Внутренняя изменяемость с проверкой в рантайме","method"],
+["rc.borrow() -> Ref<T>","Разделяемое заимствование","risk:паника при конфликте"],
+["rc.borrow_mut() -> RefMut<T>","Исключительное заимствование","risk:паника при конфликте"],
+["rc.try_borrow() · try_borrow_mut()","Заимствование без паники (Result)","method"],
+["Cell::new(x) · get() · set(v)","Изменяемость для Copy-типов без проверок","method"],
+["Cow<'a, B>","Clone-on-write: заимствует или владеет","type"],
+]},
+
+{id:"conc", name:"Многопоточность", hdr:"std::thread · std::sync", color:"#A81B2E",
+ note:"Потоки ОС, блокировки и каналы. Mutex владеет данными и снимает блокировку при drop стража. Arc делит данные между потоками. Атомарные операции — для простых счётчиков и флагов. Гонки данных исключены типами (Send/Sync).",
+ items:[
+["thread::spawn(f) -> JoinHandle","Запустить поток (замыкание move + 'static)","method"],
+["thread::scope(|s| ...)","Область потоков, можно заимствовать локальное","method"],
+["handle.join() -> Result<T>","Дождаться потока, вернуть результат","method"],
+["thread::sleep(d) · yield_now()","Приостановить / уступить квант","method"],
+["thread::current() · available_parallelism()","Текущий поток / число ядер","method"],
+["thread_local! { static X: T }","Переменная со своей копией в каждом потоке","macro"],
+["Mutex::new(x) · m.lock() -> MutexGuard","Взаимное исключение; страж снимает блокировку","method"],
+["m.try_lock() -> Result","Попытка захвата без блокировки","method"],
+["RwLock::new(x) · read() · write()","Блокировка читатели-писатель","method"],
+["mpsc::channel() -> (Sender, Receiver)","Канал: много продюсеров, один консюмер","method"],
+["tx.send(x) · rx.recv() -> Result","Отправить / получить сообщение","method"],
+["rx.try_recv() · rx.iter()","Неблокирующий приём / итератор сообщений","method"],
+["AtomicUsize::new(0)","Атомарное целое","type"],
+["a.load(Ordering) · a.store(v, Ordering)","Атомарные чтение / запись","method"],
+["a.fetch_add(n, Ordering) -> T","Атомарное прибавление, вернёт старое","method"],
+["a.compare_exchange(exp, new, ...)","CAS — основа lock-free алгоритмов","method"],
+["Ordering::Relaxed · Acquire · Release · SeqCst","Гарантии порядка памяти","type"],
+]},
+
+{id:"io", name:"Файлы и ввод-вывод", hdr:"std::fs · std::io", color:"#0F5E52",
+ note:"fs — операции с файловой системой, io — трейты Read/Write и потоки. Все операции возвращают Result. stdin/stdout/stderr — стандартные потоки. BufReader оборачивает для эффективного чтения по строкам.",
+ items:[
+["fs::read_to_string(path) -> Result<String>","Прочитать файл целиком как UTF-8","method"],
+["fs::read(path) -> Result<Vec<u8>>","Прочитать файл как байты","method"],
+["fs::write(path, data) -> Result<()>","Записать файл (создать/перезаписать)","method"],
+["File::open(path) · File::create(path)","Открыть для чтения / создать для записи","method"],
+["OpenOptions::new().read(true).append(true)","Тонкая настройка открытия","method"],
+["f.read_to_string(&mut s) · read_to_end","Прочитать в строку / байты","method"],
+["f.write_all(bytes) · flush()","Записать всё / сбросить буфер","method"],
+["io::stdin() · stdout() · stderr()","Стандартные потоки","method"],
+["stdin.read_line(&mut s) -> Result<usize>","Прочитать строку (с \\n)","method"],
+["BufReader::new(r) · .lines()","Буферизованное чтение по строкам","method"],
+["io::copy(&mut r, &mut w) -> Result<u64>","Копировать между потоками","method"],
+["fs::remove_file · rename · copy","Удалить / переименовать / копировать","method"],
+["fs::create_dir_all(path)","Создать каталог со всеми родителями","method"],
+["fs::metadata(path) · path.exists()","Метаданные / существование","method"],
+["fs::read_dir(path)","Итератор по записям каталога","method"],
+]},
+
+{id:"fmt", name:"Форматирование и макросы", hdr:"std::fmt · core", color:"#4A3B8F",
+ note:"Макросы форматирования проверяют типы при компиляции. {} — Display, {:?} — Debug, {:#?} — pretty Debug. Спецификаторы: ширина, выравнивание, точность, системы счисления. dbg! — отладочная печать.",
+ items:[
+["println!(fmt, ...) · print!","Печать в stdout (с / без \\n)","macro"],
+["eprintln! · eprint!","Печать в stderr","macro"],
+["format!(fmt, ...) -> String","Собрать строку","macro"],
+["write!(f, ...) · writeln!","Запись в форматтер / поток","macro"],
+["{} · {:?} · {:#?}","Display / Debug / pretty Debug","macro"],
+["{:>8} · {:<8} · {:^8}","Выравнивание вправо / влево / по центру","macro"],
+["{:.2} · {:08} · {:+}","Точность / заполнение нулями / знак","macro"],
+["{:x} · {:#x} · {:b} · {:o} · {:e}","hex / hex с 0x / двоичное / восьмеричное / экспоненц.","macro"],
+["dbg!(expr)","Печать файла, строки, выражения и значения; возвращает expr","macro"],
+["vec![a, b, c] · vec![x; n]","Создать вектор","macro"],
+["assert!(cond) · assert_eq!(a, b)","Проверки, паникуют при провале","macro"],
+["assert_ne!(a, b)","Проверка неравенства","macro"],
+["panic!(msg)","Аварийное завершение потока","macro"],
+["todo!() · unimplemented!()","Заглушки «не сделано»","macro"],
+["unreachable!()","«Сюда никогда не попадём»","macro"],
+["matches!(val, pattern)","bool: подходит ли значение под образец","macro"],
+["format_args!","Ленивые аргументы форматирования","macro"],
+["include_str!(path) · include_bytes!","Вшить файл в бинарник при компиляции","macro"],
+["concat! · stringify! · env! · option_env!","Склеить литералы / имя в строку / переменная окружения","macro"],
+["cfg!(...) · line!() · column!() · file!()","Условие компиляции / позиция в коде","macro"],
+]},
+
+{id:"time", name:"Время", hdr:"std::time", color:"#8A5A00",
+ note:"Duration — промежуток, Instant — монотонный момент (для измерения), SystemTime — настенное время (может прыгать). Для дат и календаря используйте крейт chrono или time.",
+ items:[
+["Duration::from_secs(n) · from_millis(n)","Создать промежуток","method"],
+["d.as_secs() · as_millis() · as_secs_f64()","Промежуток в разных единицах","method"],
+["Instant::now() · i.elapsed() -> Duration","Монотонный момент / прошедшее время","method"],
+["i.checked_add(d) · i.duration_since(other)","Арифметика моментов","method"],
+["SystemTime::now()","Настенное время","method"],
+["t.duration_since(UNIX_EPOCH)","Время от эпохи Unix","method"],
+]},
+
+{id:"env", name:"Окружение и процессы", hdr:"std::env · std::process", color:"#5A5A5A",
+ note:"env — аргументы, переменные окружения, каталоги. process — запуск внешних программ и завершение. Command — билдер для запуска с аргументами и каналами.",
+ items:[
+["env::args() -> Args","Итератор аргументов командной строки","method"],
+["env::var(key) -> Result<String>","Переменная окружения","method"],
+["env::vars()","Итератор всех переменных","method"],
+["env::current_dir() · set_current_dir(p)","Текущий / сменить каталог","method"],
+["env::temp_dir() -> PathBuf","Каталог временных файлов","method"],
+["env::consts::OS · ARCH · FAMILY","Константы платформы","type"],
+["process::exit(code) -> !","Завершить процесс с кодом","method"],
+["process::abort() -> !","Аварийное завершение без раскрутки","method"],
+["Command::new(prog).arg(a).spawn()","Запустить внешнюю программу","method"],
+["cmd.output() -> Result<Output>","Запустить и дождаться, собрать stdout/stderr","method"],
+["process::id() -> u32","PID текущего процесса","method"],
+]},
+
+{id:"path", name:"Пути", hdr:"std::path", color:"#1F6B36",
+ note:"Path — срез пути (как &str), PathBuf — владеющий путь (как String). Платформенно-независимые операции: join, parent, file_name, extension. Не путайте с строками: путь — не обязательно UTF-8.",
+ items:[
+["Path::new(s) · PathBuf::from(s)","Создать путь из строки","method"],
+["p.exists() · is_file() · is_dir()","Проверки существования и типа","method"],
+["p.join(other) -> PathBuf","Склеить пути","method"],
+["p.parent() · file_name() · extension()","Родитель / имя файла / расширение","method"],
+["p.to_str() -> Option<&str>","Путь как UTF-8 (может быть None)","method"],
+["pb.push(part)","Добавить компонент к PathBuf","method"],
+["p.components()","Итератор компонентов пути","method"],
+]},
+
+{id:"ffi", name:"FFI и unsafe", hdr:"std::ffi · core::ptr", color:"#6B5A21",
+ note:"Мост к C и низкоуровневые операции. CString/CStr — C-строки с нулём. Сырые указатели и transmute требуют unsafe и соблюдения инвариантов. Проверяйте Miri.",
+ items:[
+["CString::new(s) -> Result<CString>","C-строка с завершающим нулём","method"],
+["CStr::from_ptr(p) -> &CStr","C-строка из сырого указателя","unsafe"],
+["c.as_ptr() · c.to_str()","Указатель / обратно в &str","method"],
+["c_void · c_int · c_char · c_long","C-совместимые типы","type"],
+["OsString · OsStr","Строки ОС (не обязательно UTF-8)","type"],
+["ptr::null() · null_mut()","Нулевые сырые указатели","unsafe"],
+["ptr::read(p) · write(p, v)","Чтение / запись по сырому указателю","unsafe"],
+["ptr::copy_nonoverlapping(src, dst, n)","memcpy","unsafe"],
+["slice::from_raw_parts(p, len) -> &[T]","Срез из сырого указателя","unsafe"],
+["std::mem::transmute::<T, U>(x)","Переинтерпретировать биты","unsafe:крайне опасно"],
+["MaybeUninit<T>","Возможно неинициализированная память","unsafe"],
+["NonNull<T>","Ненулевой сырой указатель","type"],
+["std::mem::size_of::<T>() · size_of_val","Размер типа / значения","method"],
+["std::mem::drop(x)","Явное досрочное уничтожение","method"],
+["std::mem::swap(&mut a, &mut b)","Поменять значения местами","method"],
+["std::mem::replace(&mut dst, src) -> T","Заменить, вернув старое","method"],
+]},
+];
+
+/* ---------- Рендер ---------- */
+const out = document.getElementById("out");
+const nav = document.getElementById("nav");
+const q   = document.getElementById("q");
+const cnt = document.getElementById("count");
+
+const esc = s => s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+const total = DATA.reduce((n, s) => n + s.items.length, 0);
+
+const TAG_TEXT = {
+  type:"тип", trait:"трейт", macro:"макрос", method:"метод", unsafe:"unsafe", risk:"осторожно", async:"async"
+};
+
+function tagHtml(raw){
+  if (!raw) return "";
+  const [kind, note] = raw.split(":");
+  const label = TAG_TEXT[kind] || kind;
+  const title = note ? ' title="' + esc(note) + '"' : "";
+  return '<span class="tag ' + kind + '"' + title + '>' + label + (note ? " · " + esc(note) : "") + "</span>";
+}
+
+nav.innerHTML = DATA.map(s =>
+  '<a class="chip" href="#' + s.id + '"><span class="sw" style="background:' + s.color + '"></span>' +
+  s.name + '<span class="n">' + s.items.length + "</span></a>"
+).join("");
+
+out.innerHTML = DATA.map(s => `
+  <section id="${s.id}" data-sec>
+    <div class="sec-head">
+      <div class="sec-bar" style="background:${s.color}"></div>
+      <h2>${s.name}<span class="hdr">${esc(s.hdr)}</span></h2>
+    </div>
+    <p class="sec-note">${s.note}</p>
+    <div class="rows">${s.items.map(item => {
+      const sig = item[0], ru = item[1], tag = item[2];
+      const nameMatch = sig.match(/([A-Za-z_][A-Za-z0-9_]*)\s*\(/);
+      let shown = esc(sig);
+      if (nameMatch){
+        shown = shown.replace(nameMatch[1], "<b>" + nameMatch[1] + "</b>");
+      } else {
+        shown = "<b>" + shown + "</b>";
+      }
+      const hay = (sig + " " + ru + " " + (tag || "") + " " + s.name + " " + s.hdr).toLowerCase();
+      return `<div class="row" data-hay="${esc(hay)}">
+        <div class="sig">${shown}</div>
+        <div class="ru">${esc(ru)}${tagHtml(tag)}</div>
+      </div>`;
+    }).join("")}</div>
+  </section>`).join("") +
+  '<div class="empty" id="empty" hidden><b>Ничего не нашлось</b>' +
+  'Попробуйте часть имени — «push», «unwrap», «iter» — или слово из описания: «вектор», «строка», «поток», «ошибка».</div>';
+
+cnt.textContent = total + " записей";
+
+let timer;
+q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(filter, 60); });
+
+function filter(){
+  const term = q.value.trim().toLowerCase();
+  let shown = 0;
+  const counts = {};
+
+  document.querySelectorAll("[data-sec]").forEach(sec => {
+    let secShown = 0;
+    sec.querySelectorAll(".row").forEach(row => {
+      const hit = !term || row.dataset.hay.includes(term);
+      row.hidden = !hit;
+      if (hit){ secShown++; shown++; }
+    });
+    sec.hidden = secShown === 0;
+    counts[sec.id] = secShown;
+  });
+
+  document.querySelectorAll(".chip").forEach(chip => {
+    const id = chip.getAttribute("href").slice(1);
+    const n = counts[id];
+    chip.classList.toggle("off", n === 0);
+    chip.querySelector(".n").textContent = n;
+  });
+
+  document.getElementById("empty").hidden = shown > 0;
+  cnt.textContent = term ? shown + " из " + total : total + " записей";
+}
+
+document.addEventListener("keydown", e => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === "/" && !typing){ e.preventDefault(); q.focus(); q.select(); }
+  if ((e.key === "k" || e.key === "л") && (e.ctrlKey || e.metaKey)){ e.preventDefault(); q.focus(); q.select(); }
+  if (e.key === "Escape" && document.activeElement === q){ q.value = ""; filter(); q.blur(); }
+});
+
+const initial = new URLSearchParams(location.search).get("q");
+if (initial){ q.value = initial; filter(); }
+</script>
+</body>
+</html>

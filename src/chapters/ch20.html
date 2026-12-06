@@ -1,0 +1,144 @@
+<article class="ch" id="ch20" data-part="Часть V · Обобщения и абстракции" data-title="Generics: обобщённые типы">
+<div class="ch-meta"><span class="num">20</span><span>Часть V · Обобщения и абстракции</span></div>
+<h2>Generics: обобщённые типы</h2>
+
+<p>Обобщения (generics) позволяют писать код, работающий с <b>любым типом</b>, не теряя ни безопасности, ни скорости. Вы уже видели <code>Option&lt;T&gt;</code>, <code>Result&lt;T, E&gt;</code>, <code>Vec&lt;T&gt;</code> — это всё обобщённые типы. Эта глава показывает, как делать свои.</p>
+
+<h3>Обобщённая функция</h3>
+
+<p>Без обобщений пришлось бы дублировать код для каждого типа:</p>
+
+<pre><code>fn largest_i32(list: &[i32]) -> i32 {
+    let mut max = list[0];
+    for &x in list { if x > max { max = x; } }
+    max
+}
+// ... и то же для f64, char, ...</code></pre>
+
+<p>С обобщениями — одна функция:</p>
+
+<pre><code>fn largest&lt;T: PartialOrd + Copy&gt;(list: &[T]) -> T {
+    let mut max = list[0];
+    for &x in list { if x > max { max = x; } }
+    max
+}
+
+fn main() {
+    println!("{}", largest(&[1, 5, 3]));        // 5
+    println!("{}", largest(&[2.5, 1.0, 9.9]));  // 9.9
+    println!("{}", largest(&['a', 'z', 'm']));  // z
+}</code></pre>
+
+<p><code>&lt;T&gt;</code> — параметр типа. <code>T: PartialOrd + Copy</code> — <b>ограничение</b> (bound): T должен поддерживать сравнение (<code>PartialOrd</code>, чтобы работал <code>&gt;</code>) и копирование (<code>Copy</code>, чтобы <code>let mut max = list[0]</code> не перемещал). Без ограничений компилятор не знает, что с T можно делать.</p>
+
+<h3>Мономорфизация: zero-cost</h3>
+
+<p>Обобщения в Rust компилируются через <b>мономорфизацию</b>: для каждого конкретного типа генерируется отдельная версия функции. <code>largest::&lt;i32&gt;</code>, <code>largest::&lt;f64&gt;</code> — это три разные функции в машинном коде, как если бы вы написали их вручную.</p>
+
+<div class="note"><b>Никаких накладных расходов.</b> В отличие от дженериков с стиранием типов (Java) или виртуальных вызовов, мономорфизация даёт тот же код, что и специализированный вручную. Абстракция бесплатна в рантайме — вы платите только временем компиляции и размером бинарника.</div>
+
+<h3>Обобщённые структуры</h3>
+
+<pre><code>struct Point&lt;T&gt; { x: T, y: T }
+
+impl&lt;T&gt; Point&lt;T&gt; {
+    fn new(x: T, y: T) -> Self { Self { x, y } }
+    fn x(&self) -> &T { &self.x }
+}
+
+impl Point&lt;f64&gt; {           // реализация только для f64
+    fn distance_from_origin(&self) -> f64 {
+        (self.x.powi(2) + self.y.powi(2)).sqrt()
+    }
+}
+
+fn main() {
+    let p = Point::new(3, 4);          // Point<i32>
+    let q = Point::new(1.0, 2.0);      // Point<f64>
+    println!("{}", p.x());
+    println!("{}", q.distance_from_origin());
+}</code></pre>
+
+<p>Блок <code>impl&lt;T&gt; Point&lt;T&gt;</code> — методы для любого T. Блок <code>impl Point&lt;f64&gt;</code> — только для конкретного типа. Так можно дать специализированные методы определённым типам.</p>
+
+<h3>Несколько параметров и where</h3>
+
+<pre><code>fn mix&lt;T, U&gt;(a: T, b: U) -> String
+where
+    T: std::fmt::Display,
+    U: std::fmt::Debug,
+{
+    format!("{a} / {b:?}")
+}
+
+fn main() {
+    println!("{}", mix("число", 42));
+}</code></pre>
+
+<p><code>where</code> — альтернативный синтаксис ограничений, удобнее при длинных списках. Несколько параметров типа — <code>&lt;T, U&gt;</code>.</p>
+
+<h3>Turbofish ::<></h3>
+
+<p>Когда тип нельзя вывести, его указывают явно синтаксисом <code>::&lt;T&gt;</code> («turbofish»):</p>
+
+<pre><code>fn main() {
+    let n = "42".parse::<i32>().unwrap();
+    let v = Vec::<u8>::new();
+    let collected = (0..5).collect::<Vec<i32>>();
+    println!("{n} {v:?} {collected:?}");
+}</code></pre>
+
+<h3>Константные обобщения</h3>
+
+<p>Параметром может быть не только тип, но и константа — например, длина массива:</p>
+
+<pre><code>struct Buffer&lt;const N: usize&gt; {
+    data: [u8; N],
+}
+
+impl&lt;const N: usize&gt; Buffer&lt;N&gt; {
+    fn len(&self) -> usize { N }
+}
+
+fn main() {
+    let b = Buffer { data: [0; 16] };
+    println!("{}", b.len()); // 16
+}</code></pre>
+
+<p>Это позволяет писать код, обобщённый по размеру, без накладных расходов — полезно для embedded и фиксированных буферов.</p>
+
+<h3>Обобщения против трейт-объектов</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th><code>fn f&lt;T: Trait&gt;(x: T)</code></th><th><code>fn f(x: &dyn Trait)</code></th></tr>
+<tr><td>Диспетчеризация</td><td>статическая (мономорфизация)</td><td>динамическая (vtable)</td></tr>
+<tr><td>Скорость</td><td>как ручной код</td><td>виртуальный вызов</td></tr>
+<tr><td>Размер кода</td><td>копия на каждый тип</td><td>одна копия</td></tr>
+<tr><td>Разнотипная коллекция</td><td>нельзя</td><td>можно</td></tr>
+</table>
+</div>
+
+<p>Подробно трейт-объекты — глава 22. Пока: обобщения быстрее, но требуют одного типа на вызов; <code>dyn</code> позволяет хранить разные типы вместе ценой виртуального вызова.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>generic / parameter</dt><dd>Обобщение / параметр типа T.</dd>
+<dt>bound</dt><dd>Ограничение T: Trait — что тип обязан уметь.</dd>
+<dt>monomorphization</dt><dd>Генерация отдельного кода под каждый тип; zero-cost.</dd>
+<dt>turbofish ::&lt;&gt;</dt><dd>Явное указание параметра типа.</dd>
+<dt>const generic</dt><dd>Параметр-константа (например, длина массива).</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Напишите обобщённую функцию <code>first&lt;T&gt;(&[T]) -> Option&lt;&amp;T&gt;</code>.</li>
+<li>Сделайте структуру <code>Pair&lt;T, U&gt;</code> с методами доступа и методом <code>swap</code>.</li>
+<li>Реализуйте метод только для <code>Pair&lt;i32, i32&gt;</code>, считающий сумму.</li>
+<li>Используйте turbofish, чтобы собрать диапазон в <code>Vec&lt;u8&gt;</code>.</li>
+<li>Создайте <code>Buffer&lt;const N: usize&gt;</code> и выведите его длину.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

@@ -1,0 +1,152 @@
+<article class="ch" id="ch42" data-part="Часть IX · Низкий уровень и инструменты" data-title="Процедурные макросы и атрибуты">
+<div class="ch-meta"><span class="num">42</span><span>Часть IX · Низкий уровень и инструменты</span></div>
+<h2>Процедурные макросы и атрибуты</h2>
+
+<p>Декларативные макросы (глава 41) работают по шаблонам. <b>Процедурные</b> — это настоящие Rust-функции, которые принимают токены и возвращают токены. Они мощнее: могут разбирать синтаксис, генерировать сложные реализации. Именно так работают <code>#[derive(Serialize)]</code>, <code>#[tokio::main]</code> и <code>sqlx::query!</code>.</p>
+
+<h3>Три вида</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Вид</th><th>Синтаксис</th><th>Пример</th></tr>
+<tr><td>derive</td><td><code>#[derive(MyTrait)]</code></td><td>Serialize, Debug, Clone</td></tr>
+<tr><td>attribute</td><td><code>#[my_attr]</code></td><td>tokio::main, test</td></tr>
+<tr><td>function-like</td><td><code>my_macro!(...)</code></td><td>sqlx::query!, html!</td></tr>
+</table>
+</div>
+
+<h3>Отдельный крейт</h3>
+
+<p>Процедурный макрос живёт в крейте с типом <code>proc-macro</code>:</p>
+
+<div class="filename">Cargo.toml</div>
+<pre><code>[package]
+name = "my_macros"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+proc-macro = true
+
+[dependencies]
+syn = { version = "2", features = ["full"] }
+quote = "1"
+proc-macro2 = "1"</code></pre>
+
+<ul>
+<li><b>proc-macro2</b> — TokenStream, работающий вне контекста компилятора.</li>
+<li><b>syn</b> — парсер Rust-синтаксиса в AST.</li>
+<li><b>quote</b> — превращает AST обратно в токены, шаблон <code>quote! { ... }</code>.</li>
+</ul>
+
+<h3>Derive-макрос</h3>
+
+<div class="filename">my_macros/src/lib.rs</div>
+<pre><code>use proc_macro::TokenStream;
+use quote::quote;
+use syn::{parse_macro_input, DeriveInput};
+
+#[proc_macro_derive(Hello)]
+pub fn hello_derive(input: TokenStream) -> TokenStream {
+    let ast = parse_macro_input!(input as DeriveInput);
+    let name = &ast.ident;
+    let expanded = quote! {
+        impl #name {
+            pub fn hello(&self) {
+                println!("Привет от {}!", stringify!(#name));
+            }
+        }
+    };
+    expanded.into()
+}
+</code></pre>
+
+<div class="filename">src/main.rs</div>
+<pre><code>use my_macros::Hello;
+
+#[derive(Hello)]
+struct User;
+
+fn main() {
+    User.hello();   // Привет от User!
+}</code></pre>
+
+<p>Макрос получает токены структуры, разбирает их через syn, достаёт имя и генерирует <code>impl</code> с методом. <code>quote!</code> пишет Rust-код как шаблон, <code>#name</code> подставляет переменную.</p>
+
+<h3>Attribute-макрос</h3>
+
+<pre><code>#[proc_macro_attribute]
+pub fn logged(attr: TokenStream, item: TokenStream) -> TokenStream {
+    // attr — аргументы атрибута, item — помеченный элемент
+    let func = parse_macro_input!(item as syn::ItemFn);
+    let name = &func.sig.ident;
+    let block = &func.block;
+    let expanded = quote! {
+        fn #name() {
+            println!("вход: {}", stringify!(#name));
+            #block
+            println!("выход: {}", stringify!(#name));
+        }
+    };
+    expanded.into()
+}</code></pre>
+
+<p>Атрибут оборачивает помеченный элемент: добавляет логирование, меняет сигнатуру, генерирует обёртку. Так <code>#[tokio::main]</code> превращает async main в обычный с исполнителем.</p>
+
+<h3>Function-like макрос</h3>
+
+<pre><code>#[proc_macro]
+pub fn make_answer(input: TokenStream) -> TokenStream {
+    let _ = input;
+    "fn answer() -> u32 { 42 }".parse().unwrap()
+}</code></pre>
+
+<p>Вызывается как <code>make_answer!()</code> и генерирует произвольный код. Так работают DSL вроде <code>html!</code> или проверяемые SQL-запросы.</p>
+
+<h3>Как это работает</h3>
+
+<ol>
+<li>Компилятор встречает <code>#[derive(Hello)]</code>.</li>
+<li>Передаёт токены структуры в скомпилированный proc-macro крейт.</li>
+<li>Макрос (обычная Rust-программа) парсит, анализирует, генерирует токены.</li>
+<li>Компилятор вставляет результат и продолжает сборку.</li>
+</ol>
+
+<div class="note"><b>Proc-макрос — это компилятор-плагин.</b> Он исполняется во время сборки, на хосте. Поэтому он не может зависеть от целевой платформы и должен быть детерминированным. Ошибка в макросе — ошибка компиляции, часто с неочевидным сообщением.</div>
+
+<h3>Где вы их встретите</h3>
+
+<ul>
+<li><b>serde</b> — <code>#[derive(Serialize, Deserialize)]</code> генерирует код сериализации.</li>
+<li><b>thiserror</b> — <code>#[derive(Error)]</code> генерирует Display и Error.</li>
+<li><b>clap</b> — <code>#[derive(Parser)]</code> генерирует разбор аргументов.</li>
+<li><b>tokio</b> — <code>#[tokio::main]</code>, <code>#[tokio::test]</code>.</li>
+<li><b>sqlx</b> — <code>query!</code> проверяет SQL при компиляции.</li>
+</ul>
+
+<h3>Когда писать свой</h3>
+
+<p>Почти никогда — для прикладного кода. Proc-макросы оправданы для библиотек, которым нужна генерация кода: сериализация, ORM, DSL, автоматические реализации. Для обычной логики хватит функций, обобщений и декларативных макросов.</p>
+
+<div class="tip"><b>Отладка — cargo expand.</b> Proc-макросы непрозрачны: вы не видите, что они сгенерировали. <code>cargo expand</code> показывает результат. Сообщения об ошибках внутри макросов помогает улучшать <code>syn::Error</code> с привязкой к span.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>proc-macro</dt><dd>Макрос-функция TokenStream → TokenStream.</dd>
+<dt>derive / attribute / function-like</dt><dd>Три вида процедурных макросов.</dd>
+<dt>syn / quote</dt><dd>Парсер синтаксиса / генератор токенов.</dd>
+<dt>TokenStream</dt><dd>Поток токенов — вход и выход макроса.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Создайте proc-macro крейт с derive, добавляющим метод.</li>
+<li>Используйте его в другом крейте через #[derive].</li>
+<li>Посмотрите сгенерированный код через cargo expand.</li>
+<li>Найдите, какие derive использует serde, и объясните, что они генерируют.</li>
+<li>Объясните, почему proc-макрос — отдельный крейт.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

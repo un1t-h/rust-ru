@@ -1,0 +1,317 @@
+</div>
+</main>
+
+<style>
+.codewrap{position:relative}
+.codewrap .copy{
+  position:absolute;top:8px;right:8px;opacity:0;transition:opacity .15s;
+  font:500 10.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;
+  background:#252A31;color:#9AA4B0;border:1px solid #333A43;border-radius:3px;
+  padding:4px 8px;cursor:pointer;
+}
+.codewrap:hover .copy,.codewrap .copy:focus-visible{opacity:1}
+.codewrap .copy:hover{color:#fff;border-color:#4A535E}
+.codewrap .copy.ok{color:#9DD28B;border-color:#3E5A38}
+.filename + .codewrap pre{border-radius:0 4px 4px 4px}
+pre.plain{color:#9AA4B0}
+</style>
+
+<script>
+"use strict";
+
+/* ==========================================================
+   1. Подсветка синтаксиса Rust — маленький токенизатор
+   ========================================================== */
+const KW = new Set(("as async await break const continue crate dyn else enum extern fn for if impl in let loop match mod move mut pub ref return static struct super trait type unsafe use where while "+
+  "abstract become box do final macro override priv typeof unsized virtual yield try gen self Self").split(" "));
+
+const TYP = new Set(("bool char str String i8 i16 i32 i64 i128 isize u8 u16 u32 u64 u128 usize f32 f64 "+
+  "Option Result Vec VecDeque HashMap HashSet BTreeMap BTreeSet Box Rc Arc RefCell Cell Mutex RwLock "+
+  "Cow Pin Future Iterator IntoIterator Fn FnMut FnOnce Send Sync Sized Drop Deref DerefMut Display Debug "+
+  "Clone Copy Default PartialEq Eq PartialOrd Ord Hash From Into TryFrom TryInto AsRef AsMut "+
+  "Ordering AtomicUsize AtomicBool AtomicI32 AtomicU64 JoinHandle Duration Instant SystemTime "+
+  "Path PathBuf File OpenOptions TcpListener TcpStream UdpSocket CString CStr c_void c_int c_char").split(" "));
+
+const CONST = new Set("true false".split(" "));
+
+function esc(s){ return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+
+const RX_RS = /(\/\*[\s\S]*?\*\/)|(\/\/[^\n]*)|(#!?\[[^\]]*\])|(r(#*)"[\s\S]*?"\2)|("(?:\\.|[^"\\\n])*")|('(?:\\.|[^'\\])')|('[A-Za-z_][A-Za-z0-9_]*)|(\b0[xX][0-9a-fA-F_]+|\b0[oO][0-7_]+|\b0[bB][01_]+|\b\d[\d_]*(?:\.[\d_]+)?(?:[eE][+-]?\d+)?)(?:[iu](?:8|16|32|64|128|size)|f(?:32|64))?|([A-Za-z_][A-Za-z0-9_]*)/gm;
+
+function hlRust(src){
+  let out = "", last = 0, m;
+  RX_RS.lastIndex = 0;
+  while ((m = RX_RS.exec(src)) !== null){
+    out += esc(src.slice(last, m.index));
+    const t = m[0];
+    let cls = null;
+    if (m[1] || m[2])      cls = "cmt";
+    else if (m[3])         cls = "pp";
+    else if (m[4] || m[6] || m[7]) cls = "str";
+    else if (m[8])         cls = "life";
+    else if (m[9])         cls = "num";
+    else if (m[10]){
+      if (KW.has(t))            cls = "kw";
+      else if (CONST.has(t))    cls = "num";
+      else if (TYP.has(t))      cls = "typ";
+      else if (/^[A-Z]/.test(t)) cls = "typ";
+      else {
+        let j = m.index + t.length;
+        while (j < src.length && (src[j] === " " || src[j] === "\t")) j++;
+        if (src[j] === "!" && src[j+1] !== "=") cls = "pp";
+        else if (src[j] === "(") cls = "fn";
+      }
+    }
+    out += cls ? '<span class="'+cls+'">'+esc(t)+"</span>" : esc(t);
+    last = m.index + t.length;
+  }
+  return out + esc(src.slice(last));
+}
+
+const RX_SH = /(#[^\n]*)|("(?:\\.|[^"\\\n])*"|'[^'\n]*')|(\$\([^)]*\)|\$\{[^}]*\}|\$\w+)|(^[ \t]*[A-Za-z_][\w.\/-]*)|(\s-{1,2}[A-Za-z][\w-]*)/gm;
+
+function hlSh(src){
+  let out = "", last = 0, m;
+  RX_SH.lastIndex = 0;
+  while ((m = RX_SH.exec(src)) !== null){
+    out += esc(src.slice(last, m.index));
+    const t = m[0];
+    let cls = m[1] ? "cmt" : m[2] ? "str" : m[3] ? "num" : m[4] ? "fn" : "typ";
+    out += '<span class="'+cls+'">'+esc(t)+"</span>";
+    last = m.index + t.length;
+  }
+  return out + esc(src.slice(last));
+}
+
+document.querySelectorAll("pre > code").forEach(code => {
+  const pre = code.parentElement;
+  if (pre.classList.contains("plain")) return;
+  const raw = code.textContent;
+  code.innerHTML = pre.classList.contains("sh") ? hlSh(raw) : hlRust(raw);
+
+  const wrap = document.createElement("div");
+  wrap.className = "codewrap";
+  pre.parentNode.insertBefore(wrap, pre);
+  wrap.appendChild(pre);
+  const btn = document.createElement("button");
+  btn.className = "copy";
+  btn.type = "button";
+  btn.textContent = "копировать";
+  btn.addEventListener("click", () => {
+    navigator.clipboard.writeText(raw).then(() => {
+      btn.textContent = "скопировано";
+      btn.classList.add("ok");
+      setTimeout(() => { btn.textContent = "копировать"; btn.classList.remove("ok"); }, 1400);
+    }).catch(() => { btn.textContent = "не вышло"; });
+  });
+  wrap.appendChild(btn);
+});
+
+/* ==========================================================
+   2. Оглавление, навигация, прогресс
+   ========================================================== */
+const chapters = [...document.querySelectorAll("article.ch")];
+const tocList  = document.getElementById("toc-list");
+const sheet    = document.getElementById("sheet");
+const pbar     = document.getElementById("pbar");
+const ptxt     = document.getElementById("ptxt");
+
+const KEY = "rust-ru-progress-v1";
+let read = new Set();
+try { read = new Set(JSON.parse(localStorage.getItem(KEY) || "[]")); } catch(e){}
+function saveRead(){ try { localStorage.setItem(KEY, JSON.stringify([...read])); } catch(e){} }
+
+let lastPart = null;
+const links = [];
+chapters.forEach((ch, i) => {
+  const part = ch.dataset.part;
+  if (part !== lastPart){
+    const lab = document.createElement("div");
+    lab.className = "part-label";
+    lab.textContent = part;
+    lab.dataset.part = part;
+    tocList.appendChild(lab);
+    lastPart = part;
+  }
+  const a = document.createElement("a");
+  a.href = "#" + ch.id;
+  a.dataset.idx = i;
+  a.innerHTML = '<span class="n">' + String(i + 1).padStart(2, "0") + "</span><span>" + ch.dataset.title + "</span>";
+  tocList.appendChild(a);
+  links.push(a);
+});
+
+function refreshProgress(){
+  links.forEach((a, i) => a.classList.toggle("done", read.has(chapters[i].id)));
+  const n = chapters.filter(c => read.has(c.id)).length;
+  pbar.style.width = Math.round(n / chapters.length * 100) + "%";
+  ptxt.textContent = n + " из " + chapters.length + " прочитано";
+}
+
+function buildPager(i){
+  const ch = chapters[i];
+  const p = ch.querySelector(".pager");
+  if (!p) return;
+  const prev = chapters[i - 1], next = chapters[i + 1];
+  p.innerHTML =
+    (prev ? '<button class="prev" data-go="'+(i-1)+'"><span>Назад</span>'+prev.dataset.title+"</button>"
+          : '<button class="prev" disabled><span>Назад</span>Начало курса</button>') +
+    (next ? '<button class="next" data-go="'+(i+1)+'"><span>Дальше</span>'+next.dataset.title+"</button>"
+          : '<button class="next" disabled><span>Дальше</span>Курс окончен</button>');
+}
+chapters.forEach((_, i) => buildPager(i));
+
+let current = 0;
+function show(i, push){
+  i = Math.max(0, Math.min(chapters.length - 1, i));
+  current = i;
+  chapters.forEach((c, k) => c.classList.toggle("show", k === i));
+  links.forEach((a, k) => a.classList.toggle("on", k === i));
+  read.add(chapters[i].id); saveRead(); refreshProgress();
+  document.title = chapters[i].dataset.title + " — Язык Rust с нуля";
+  if (push !== false && location.hash !== "#" + chapters[i].id){
+    history.pushState(null, "", "#" + chapters[i].id);
+  }
+  window.scrollTo(0, 0);
+  const act = links[i];
+  if (act){
+    const above = act.offsetTop < tocEl.scrollTop;
+    const below = act.offsetTop > tocEl.scrollTop + tocEl.clientHeight - 60;
+    if (above || below) tocEl.scrollTop = Math.max(0, act.offsetTop - tocEl.clientHeight / 2);
+  }
+  if (q.value.trim()) markInChapter(chapters[i], q.value.trim());
+  closeToc();
+}
+
+const tocEl = document.getElementById("toc");
+function idxFromHash(){
+  const id = location.hash.slice(1);
+  const k = chapters.findIndex(c => c.id === id);
+  return k < 0 ? 0 : k;
+}
+window.addEventListener("hashchange", () => show(idxFromHash(), false));
+
+document.addEventListener("click", e => {
+  const go = e.target.closest("[data-go]");
+  if (go){ show(+go.dataset.go); return; }
+  const a = e.target.closest("#toc-list a");
+  if (a){ e.preventDefault(); show(+a.dataset.idx); return; }
+  const j = e.target.closest("a[href^='#ch']");
+  if (j && !j.closest("#toc-list")){
+    e.preventDefault();
+    const k = chapters.findIndex(c => c.id === j.getAttribute("href").slice(1));
+    if (k >= 0) show(k);
+  }
+});
+
+document.getElementById("preset").addEventListener("click", () => {
+  read = new Set([chapters[current].id]); saveRead(); refreshProgress();
+});
+
+/* ==========================================================
+   3. Поиск по всему курсу
+   ========================================================== */
+const q    = document.getElementById("q");
+const hits = document.getElementById("hits");
+const index = chapters.map(c => (c.dataset.title + " " + c.textContent).toLowerCase().replace(/\s+/g, " "));
+
+function unmark(root){
+  root.querySelectorAll("mark[data-s]").forEach(m => m.replaceWith(document.createTextNode(m.textContent)));
+  root.normalize();
+}
+function markInChapter(ch, term){
+  unmark(ch);
+  if (term.length < 2) return;
+  const low = term.toLowerCase();
+  const walker = document.createTreeWalker(ch, NodeFilter.SHOW_TEXT, {
+    acceptNode: n => (n.parentElement.closest("script,style,.pager") || !n.nodeValue.toLowerCase().includes(low))
+      ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT
+  });
+  const targets = [];
+  while (walker.nextNode()) targets.push(walker.currentNode);
+  targets.forEach(node => {
+    const txt = node.nodeValue;
+    const frag = document.createDocumentFragment();
+    let i = 0, p;
+    while ((p = txt.toLowerCase().indexOf(low, i)) !== -1){
+      if (p > i) frag.appendChild(document.createTextNode(txt.slice(i, p)));
+      const mk = document.createElement("mark");
+      mk.dataset.s = "1";
+      mk.textContent = txt.slice(p, p + low.length);
+      frag.appendChild(mk);
+      i = p + low.length;
+    }
+    if (i < txt.length) frag.appendChild(document.createTextNode(txt.slice(i)));
+    node.replaceWith(frag);
+  });
+  const first = ch.querySelector("mark[data-s]");
+  if (first) first.scrollIntoView({block:"center", behavior:"smooth"});
+}
+
+let timer;
+q.addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(runSearch, 90); });
+function runSearch(){
+  const term = q.value.trim().toLowerCase();
+  const labels = [...tocList.querySelectorAll(".part-label")];
+  if (!term){
+    links.forEach(a => a.classList.remove("hide"));
+    labels.forEach(l => l.classList.remove("hide"));
+    hits.classList.remove("on");
+    unmark(chapters[current]);
+    return;
+  }
+  let n = 0;
+  links.forEach((a, i) => {
+    const hit = index[i].includes(term);
+    a.classList.toggle("hide", !hit);
+    if (hit) n++;
+  });
+  labels.forEach(l => {
+    const part = l.dataset.part;
+    const any = chapters.some((c, i) => c.dataset.part === part && !links[i].classList.contains("hide"));
+    l.classList.toggle("hide", !any);
+  });
+  hits.textContent = n ? "найдено в " + n + " " + plural(n, "главе", "главах", "главах") : "ничего не нашлось";
+  hits.classList.add("on");
+  markInChapter(chapters[current], term);
+}
+function plural(n, one, few, many){
+  const a = Math.abs(n) % 100, b = a % 10;
+  if (a > 10 && a < 20) return many;
+  if (b > 1 && b < 5)   return few;
+  if (b === 1)          return one;
+  return many;
+}
+
+/* ==========================================================
+   4. Клавиатура и мобильное меню
+   ========================================================== */
+document.addEventListener("keydown", e => {
+  const typing = /^(INPUT|TEXTAREA)$/.test(document.activeElement.tagName);
+  if (e.key === "/" && !typing){ e.preventDefault(); q.focus(); q.select(); return; }
+  if ((e.key === "k" || e.key === "л") && (e.ctrlKey || e.metaKey)){ e.preventDefault(); q.focus(); q.select(); return; }
+  if (e.key === "Escape"){
+    if (document.activeElement === q){ q.value = ""; runSearch(); q.blur(); }
+    closeToc();
+    return;
+  }
+  if (typing) return;
+  if (e.key === "ArrowLeft")  show(current - 1);
+  if (e.key === "ArrowRight") show(current + 1);
+});
+
+const burger = document.getElementById("burger");
+const scrim  = document.getElementById("scrim");
+function closeToc(){ tocEl.classList.remove("open"); scrim.classList.remove("open"); }
+burger.addEventListener("click", () => {
+  tocEl.classList.toggle("open");
+  scrim.classList.toggle("open", tocEl.classList.contains("open"));
+});
+scrim.addEventListener("click", closeToc);
+
+/* ---- старт ---- */
+refreshProgress();
+show(idxFromHash(), false);
+</script>
+</body>
+</html>

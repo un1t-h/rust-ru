@@ -1,0 +1,192 @@
+<article class="ch" id="ch04" data-part="Часть I · Первые шаги" data-title="Вывод и ввод: println! и stdin">
+<div class="ch-meta"><span class="num">04</span><span>Часть I · Первые шаги</span></div>
+<h2>Вывод и ввод: println! и stdin</h2>
+
+<p>В C вывод — это <code>printf</code> с форматами <code>%d</code>, <code>%s</code> и риском ошибиться типом. В Rust форматирование проверяется компилятором: нельзя передать <code>%d</code> строку, нельзя забыть аргумент. Всё делают макросы семейства <code>print!</code>/<code>format!</code>.</p>
+
+<h3>Семейство макросов вывода</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Макрос</th><th>Куда</th><th>Перевод строки</th></tr>
+<tr><td><code>print!</code></td><td>stdout</td><td>нет</td></tr>
+<tr><td><code>println!</code></td><td>stdout</td><td>да</td></tr>
+<tr><td><code>eprint!</code></td><td>stderr</td><td>нет</td></tr>
+<tr><td><code>eprintln!</code></td><td>stderr</td><td>да</td></tr>
+<tr><td><code>format!</code></td><td>возвращает <code>String</code></td><td>—</td></tr>
+<tr><td><code>write!</code> / <code>writeln!</code></td><td>в любой объект с <code>Write</code> (файл, буфер)</td><td>нет / да</td></tr>
+</table>
+</div>
+
+<pre><code>fn main() {
+    print!("без перевода ");
+    println!("строки");
+    eprintln!("это увидят в stderr");
+    let s = format!("{} + {} = {}", 2, 3, 5);
+    println!("{s}");
+}</code></pre>
+
+<h3>Подстановки</h3>
+
+<pre><code>fn main() {
+    let name = "Аня";
+    let age = 30;
+    println!("{name}, {age}");        // захват переменной по имени (с 2021)
+    println!("{}, {}", name, age);    // позиционные аргументы
+    println!("{0} {1} {0}", "a", "b");// a b a — по индексам
+    println!("{n} лет", n = age);     // именованный аргумент
+}</code></pre>
+
+<p>Фигурные скобки <code>{}</code> — placeholder. Чтобы напечатать сами скобки, удвойте их: <code>{{</code> и <code>}}</code>.</p>
+
+<h3>Display и Debug: {} против {:?}</h3>
+
+<p><code>{}</code> требует трейт <code>Display</code> — «красивый» вывод для пользователя. Его реализуют числа, строки, символы. Но у массивов, кортежей, структур и векторов <code>Display</code> нет — для них есть <code>{:?}</code> (трейт <code>Debug</code>, отладочный вывод):</p>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3];
+    // println!("{}", v);   // ошибка: Vec не реализует Display
+    println!("{:?}", v);    // [1, 2, 3]
+    println!("{:#?}", v);   // красивый многострочный вывод
+    let t = (1, "x", true);
+    println!("{t:?}");      // (1, "x", true)
+}</code></pre>
+
+<p><code>{:#?}</code> — «pretty» Debug: каждый элемент с новой строки и отступом. Незаменимо для отладки структур. Свой тип можно сделать печатаемым через <code>#[derive(Debug)]</code> (глава 16).</p>
+
+<h3>Спецификаторы формата</h3>
+
+<p>Внутри скобок после двоеточия — параметры: ширина, выравнивание, точность, система счисления.</p>
+
+<pre><code>fn main() {
+    println!("{:>8}", 42);      // "      42" — ширина 8, вправо
+    println!("{:<8}|", 42);     // "42      |" — влево
+    println!("{:^8}", 42);      // "   42   " — по центру
+    println!("{:0>8}", 42);     // "00000042" — заполнение нулями
+    println!("{:.2}", 3.14159); // "3.14" — два знака после точки
+    println!("{:8.2}", 3.14159);// "    3.14" — ширина и точность
+    println!("{:+}", 42);       // "+42" — всегда показывать знак
+    println!("{:#x}", 255);     // "0xff" — hex с префиксом
+    println!("{:b}", 10);       // "1010" — двоичное
+    println!("{:o}", 8);        // "10" — восьмеричное
+    println!("{:e}", 1234.5);   // "1.2345e3" — экспоненциальное
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Запись</th><th>Смысл</th></tr>
+<tr><td><code>{:&gt;N}</code> <code>{:&lt;N}</code> <code>{:^N}</code></td><td>выравнивание вправо / влево / по центру, ширина N</td></tr>
+<tr><td><code>{:X&gt;N}</code></td><td>заполнить символом X до ширины N</td></tr>
+<tr><td><code>{:.N}</code></td><td>N знаков после точки (для дробных) или N символов (для строк)</td></tr>
+<tr><td><code>{:+}</code></td><td>знак «+» для положительных</td></tr>
+<tr><td><code>{:x}</code> <code>{:#x}</code> <code>{:b}</code> <code>{:o}</code></td><td>hex / hex с 0x / двоичное / восьмеричное</td></tr>
+<tr><td><code>{:?}</code> <code>{:#?}</code></td><td>Debug / pretty Debug</td></tr>
+</table>
+</div>
+
+<div class="note"><b>Ширина и точность могут быть аргументами:</b> <code>println!("{:w$.p$}", x, w = 10, p = 2)</code> или <code>println!("{:.*}", 2, x)</code>. Это пригодится, когда формат задаётся динамически.</div>
+
+<h3>Чтение со stdin</h3>
+
+<p>Стандартный ввод — через <code>std::io::stdin()</code>. Метод <code>read_line</code> читает строку (до перевода строки включительно) в <code>String</code> и возвращает <code>Result&lt;usize&gt;</code> — число прочитанных байт или ошибку:</p>
+
+<pre><code>use std::io;
+
+fn main() {
+    println!("Как вас зовут?");
+    let mut name = String::new();
+    io::stdin()
+        .read_line(&mut name)
+        .expect("не удалось прочитать строку");
+    let name = name.trim();   // убрать перевод строки и пробелы по краям
+    println!("Привет, {name}!");
+}</code></pre>
+
+<ul>
+<li><code>String::new()</code> — пустая строка в куче. Она <code>mut</code>, потому что <code>read_line</code> будет в неё писать.</li>
+<li><code>&mut name</code> — изменяемая ссылка: функция получает доступ к строке, чтобы дополнить её, но не забирает владение (глава 12).</li>
+<li><code>.expect(...)</code> —unwrap с сообщением: если <code>Result</code> — ошибка, паника с этим текстом. Для учебных примеров сойдёт; в реальном коде ошибки обрабатывают (глава 18).</li>
+<li><code>.trim()</code> — убирает пробельные символы по краям, включая <code>\n</code>, который оставил <code>read_line</code>.</li>
+</ul>
+
+<div class="warn"><b>read_line оставляет перевод строки.</b> Если не вызвать <code>trim()</code>, в строке останется <code>\n</code>, и сравнение или парсинг могут сломаться. Всегда trim, если читаете «значение».</div>
+
+<h3>Строка в число: parse</h3>
+
+<pre><code>use std::io;
+
+fn main() {
+    println!("Введите число:");
+    let mut input = String::new();
+    io::stdin().read_line(&mut input).expect("ошибка чтения");
+    let n: i32 = input.trim().parse().expect("это не число");
+    println!("квадрат: {}", n * n);
+}</code></pre>
+
+<p><code>parse()</code> обобщён по типу результата — аннотация <code>: i32</code> говорит, во что превращать. Возвращает <code>Result</code>: если строка не число, будет <code>Err</code>. Здесь мы паникуем через <code>expect</code>; в главе 18 научимся обрабатывать это gracefully.</p>
+
+<h3>Аргументы командной строки</h3>
+
+<pre><code>use std::env;
+
+fn main() {
+    let args: Vec&lt;String&gt; = env::args().collect();
+    println!("программа: {}", args[0]);
+    for (i, a) in args.iter().enumerate().skip(1) {
+        println!("аргумент {i}: {a}");
+    }
+}</code></pre>
+
+<p><code>env::args()</code> — итератор по аргументам (первый — путь к программе). <code>.collect()</code> собирает его в <code>Vec&lt;String&gt;</code>. Для серьёзного разбора флагов используют крейт <code>clap</code> — он в итоговом проекте.</p>
+
+<h3>Полный пример: интерактивный калькулятор</h3>
+
+<div class="filename">src/main.rs</div>
+<pre><code>use std::io;
+
+fn read(prompt: &str) -> String {
+    println!("{prompt}");
+    let mut s = String::new();
+    io::stdin().read_line(&mut s).expect("ошибка чтения");
+    s.trim().to_string()
+}
+
+fn main() {
+    let a: f64 = read("Первое число:").parse().expect("не число");
+    let op = read("Операция (+ - * /):");
+    let b: f64 = read("Второе число:").parse().expect("не число");
+
+    let result = match op.as_str() {
+        "+" => a + b,
+        "-" => a - b,
+        "*" => a * b,
+        "/" => a / b,
+        _ => {
+            eprintln!("неизвестная операция: {op}");
+            return;
+        }
+    };
+    println!("{a} {op} {b} = {result}");
+}</code></pre>
+
+<div class="runline">cargo run</div>
+<pre class="plain"><code>Первое число:
+12
+Операция (+ - * /):
+*
+Второе число:
+3
+12 * 3 = 36</code></pre>
+
+<p>Здесь уже видны <code>match</code> (глава 8), функции (глава 9) и заимствование <code>&str</code> (глава 13). Пока просто соберите и запустите — детали разберём по порядку.</p>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Выведите таблицу умножения на 7, выровняв числа по правому краю шириной 4.</li>
+<li>Напечатайте <code>255</code> в hex с префиксом, в двоичном и восьмеричном виде.</li>
+<li>Напишите программу, которая спрашивает имя и возраст и выводит «Привет, ИМЯ! Через 5 лет тебе будет N+5».</li>
+<li>Сделайте так, чтобы при вводе не-числа программа не паниковала, а печатала «ожидалось число» (подсказка: <code>match</code> по <code>parse()</code>, загляните в главу 18).</li>
+<li>Выведите вектор структур через <code>{:#?}</code> — посмотрите, как отличается от <code>{:?}</code>.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

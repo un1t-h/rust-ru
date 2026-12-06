@@ -1,0 +1,159 @@
+<article class="ch" id="ch26" data-part="Часть VI · Коллекции и организация кода" data-title="HashMap, HashSet, BTreeMap">
+<div class="ch-meta"><span class="num">26</span><span>Часть VI · Коллекции и организация кода</span></div>
+<h2>HashMap, HashSet, BTreeMap</h2>
+
+<p>Ассоциативные коллекции хранят пары «ключ → значение» или множества уникальных элементов. <code>HashMap</code> и <code>HashSet</code> используют хеширование (O(1) в среднем), <code>BTreeMap</code> и <code>BTreeSet</code> — сбалансированное дерево (O(log n), но с порядком). Выбор между ними — один из частых вопросов.</p>
+
+<h3>HashMap<K, V></h3>
+
+<pre><code>use std::collections::HashMap;
+
+fn main() {
+    let mut scores: HashMap&lt;String, i32&gt; = HashMap::new();
+    scores.insert(String::from("Аня"), 10);
+    scores.insert(String::from("Борис"), 20);
+
+    println!("{:?}", scores.get("Аня"));   // Some(10)
+    println!("{:?}", scores.get("Нет"));   // None
+    println!("{}", scores["Аня"]);         // 10; паника, если ключа нет
+    println!("{}", scores.len());          // 2
+
+    scores.remove("Борис");
+    println!("{scores:?}");
+}</code></pre>
+
+<p>Ключ должен реализовывать <code>Eq + Hash</code>. Значение — любой тип. HashMap <b>владеет</b> ключами и значениями: вставив String, вы отдаёте его карте.</p>
+
+<h3>entry API: вставить, если нет</h3>
+
+<p>Самый идиоматичный инструмент — <code>entry</code>:</p>
+
+<pre><code>use std::collections::HashMap;
+
+fn main() {
+    let mut counts: HashMap&lt;String, i32&gt; = HashMap::new();
+    for word in ["a", "b", "a", "c", "a"] {
+        *counts.entry(word.to_string()).or_insert(0) += 1;
+    }
+    println!("{counts:?}");   // a:3, b:1, c:1
+
+    let mut map: HashMap&lt;String, Vec&lt;i32&gt;&gt; = HashMap::new();
+    map.entry("k".to_string()).or_default().push(1);
+    map.entry("k".to_string()).or_insert_with(Vec::new).push(2);
+    println!("{map:?}");      // k: [1, 2]
+}</code></pre>
+
+<ul>
+<li><code>entry(k)</code> — доступ к записи (существующей или пустой).</li>
+<li><code>or_insert(v)</code> — вставить v, если ключа нет; возвращает <code>&mut V</code>.</li>
+<li><code>or_insert_with(f)</code> — лениво вычислить значение.</li>
+<li><code>or_default()</code> — вставить Default.</li>
+<li><code>and_modify(f)</code> — изменить существующее.</li>
+</ul>
+
+<div class="tip"><b>Подсчёт и группировка — через entry.</b> «Посчитать слова», «сгруппировать по ключу» — это <code>entry().or_insert(0) += 1</code> или <code>entry().or_default().push(x)</code>. Не нужно проверять contains_key и делать два обращения.</div>
+
+<h3>Перебор</h3>
+
+<pre><code>use std::collections::HashMap;
+
+fn main() {
+    let mut m = HashMap::from([("a", 1), ("b", 2)]);
+    for (k, v) in &m { println!("{k}={v}"); }
+    for k in m.keys() { print!("{k} "); }
+    println!();
+    for v in m.values_mut() { *v *= 10; }
+    println!("{m:?}");
+}</code></pre>
+
+<p>Порядок перебора HashMap <b>не гарантирован</b> и может меняться между запусками (защита от hash-DoS). Если нужен порядок — BTreeMap или сортировка.</p>
+
+<h3>HashSet<T></h3>
+
+<pre><code>use std::collections::HashSet;
+
+fn main() {
+    let mut set: HashSet&lt;i32&gt; = HashSet::new();
+    set.insert(1);
+    set.insert(2);
+    set.insert(1);            // дубликат игнорируется
+    println!("{}", set.len()); // 2
+    println!("{}", set.contains(&1)); // true
+
+    let a: HashSet&lt;i32&gt; = [1, 2, 3].into_iter().collect();
+    let b: HashSet&lt;i32&gt; = [2, 3, 4].into_iter().collect();
+    println!("{:?}", a.intersection(&b).collect::<Vec<_>>()); // [2,3]
+    println!("{:?}", a.union(&b).collect::<Vec<_>>());        // [1,2,3,4]
+    println!("{:?}", a.difference(&b).collect::<Vec<_>>());   // [1]
+}</code></pre>
+
+<p>HashSet — это HashMap, где значения — unit. Те же требования к ключу (<code>Eq + Hash</code>), те же O(1). Операции множеств: union, intersection, difference, symmetric_difference.</p>
+
+<h3>BTreeMap / BTreeSet: с порядком</h3>
+
+<pre><code>use std::collections::BTreeMap;
+
+fn main() {
+    let mut m = BTreeMap::new();
+    m.insert(3, "c");
+    m.insert(1, "a");
+    m.insert(2, "b");
+    for (k, v) in &m { print!("{k}:{v} "); }  // 1:a 2:b 3:c — по порядку
+    println!();
+    let range: Vec<_> = m.range(2..).collect();
+    println!("{range:?}");   // [(2,"b"), (3,"c")]
+}</code></pre>
+
+<p>BTreeMap хранит ключи отсортированными (требует <code>Ord</code>). Даёт <code>range</code>-запросы, первый/последний ключ, перебор по порядку. Цена — O(log n) вместо O(1).</p>
+
+<h3>HashMap против BTreeMap</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th>HashMap</th><th>BTreeMap</th></tr>
+<tr><td>Сложность</td><td>O(1) в среднем</td><td>O(log n)</td></tr>
+<tr><td>Порядок</td><td>нет</td><td>по ключу</td></tr>
+<tr><td>Требует к ключу</td><td>Eq + Hash</td><td>Ord</td></tr>
+<tr><td>range-запросы</td><td>нет</td><td>да</td></tr>
+<tr><td>Память</td><td>больше (таблица)</td><td>компактнее</td></tr>
+<tr><td>Когда</td><td>быстрый доступ, порядок не важен</td><td>нужен порядок / диапазоны</td></tr>
+</table>
+</div>
+
+<h3>Свой тип как ключ</h3>
+
+<pre><code>use std::collections::HashMap;
+
+#[derive(Debug, PartialEq, Eq, Hash)]
+struct UserId(u32);
+
+fn main() {
+    let mut m: HashMap&lt;UserId, String&gt; = HashMap::new();
+    m.insert(UserId(1), String::from("Аня"));
+    println!("{:?}", m.get(&UserId(1)));
+}</code></pre>
+
+<p>Чтобы тип стал ключом HashMap, derive <code>PartialEq, Eq, Hash</code>. Для BTreeMap — <code>PartialOrd, Ord</code>.</p>
+
+<div class="warn"><b>HashMap и DoS.</b> Стандартный HashMap использует случайный seed (SipHash), чтобы злоумышленник не мог подобрать коллизии и устроить отказ в обслуживании. Это медленнее простых хешей, но безопаснее. Для доверенных данных и максимальной скорости есть крейты с другими хешерами (fxhash, ahash).</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>HashMap / HashSet</dt><dd>Хеш-таблица / хеш-множество, O(1).</dd>
+<dt>BTreeMap / BTreeSet</dt><dd>Сбалансированное дерево, O(log n), с порядком.</dd>
+<dt>entry API</dt><dd>Вставка-если-нет через entry().or_insert().</dd>
+<dt>Eq + Hash</dt><dd>Требования к ключу HashMap.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Посчитайте частоту слов в строке через HashMap и entry.</li>
+<li>Сгруппируйте вектор чисел по остатку от деления на 3 в HashMap&lt;i32, Vec&lt;i32&gt;&gt;.</li>
+<li>Найдите пересечение и разность двух HashSet.</li>
+<li>Соберите BTreeMap и выведите ключи в диапазоне.</li>
+<li>Сделайте свой тип ключом HashMap, derive нужные трейты.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

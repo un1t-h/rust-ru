@@ -1,0 +1,142 @@
+<article class="ch" id="ch25" data-part="Часть VI · Коллекции и организация кода" data-title="Vec и VecDeque">
+<div class="ch-meta"><span class="num">25</span><span>Часть VI · Коллекции и организация кода</span></div>
+<h2>Vec и VecDeque</h2>
+
+<p><code>Vec&lt;T&gt;</code> — растущий массив в куче, самая используемая коллекция Rust. Это аналог <code>std::vector</code> в C++ или динамического массива в других языках, но с проверкой границ и владением. <code>VecDeque&lt;T&gt;</code> — двусторонняя очередь, когда нужно эффективно добавлять и удалять с обоих концов.</p>
+
+<h3>Создание и наполнение</h3>
+
+<pre><code>fn main() {
+    let mut v: Vec&lt;i32&gt; = Vec::new();
+    v.push(1);
+    v.push(2);
+    v.push(3);
+
+    let w = vec![10, 20, 30];        // макрос vec!
+    let z = vec![0; 5];              // [0,0,0,0,0]
+    let mut c = Vec::with_capacity(100); // заранее выделить ёмкость
+    c.push(1);
+    println!("{v:?} {w:?} {z:?} {}", c.capacity());
+}</code></pre>
+
+<p><code>Vec::new()</code> не выделяет память, пока не появится первый элемент. <code>with_capacity(n)</code> резервирует место под n элементов — полезно, когда размер известен, чтобы избежать перевыделений.</p>
+
+<h3>Доступ: индекс против get</h3>
+
+<pre><code>fn main() {
+    let v = vec![1, 2, 3];
+    println!("{}", v[0]);            // 1; паника при выходе за границу
+    println!("{:?}", v.get(1));      // Some(2)
+    println!("{:?}", v.get(99));     // None — без паники
+    println!("{:?}", v.first());     // Some(1)
+    println!("{:?}", v.last());      // Some(3)
+}</code></pre>
+
+<div class="warn"><b><code>v[i]</code> паникует, <code>v.get(i)</code> — нет.</b> Индексация проверяется в рантайме: выход за границу — паника, а не чтение чужой памяти (как в C). Если индекс может быть неверным, используйте <code>get</code>, возвращающий <code>Option</code>.</div>
+
+<h3>Изменение</h3>
+
+<pre><code>fn main() {
+    let mut v = vec![1, 2, 3, 4, 5];
+    v.pop();                 // убрать последний → Some(5)
+    v.insert(0, 0);          // вставить в начало → [0,1,2,3,4]
+    v.remove(1);             // удалить по индексу → [0,2,3,4]
+    v.retain(|&x| x % 2 == 0); // оставить чётные → [0,2,4]
+    v.push(6);
+    println!("{v:?}");       // [0,2,4,6]
+    v.truncate(2);           // обрезать до 2 → [0,2]
+    v.clear();               // очистить
+    println!("{}", v.len()); // 0
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Метод</th><th>Что делает</th><th>Сложность</th></tr>
+<tr><td><code>push</code> / <code>pop</code></td><td>добавить / убрать с конца</td><td>O(1) амортиз.</td></tr>
+<tr><td><code>insert</code> / <code>remove</code></td><td>вставить / удалить по индексу</td><td>O(n)</td></tr>
+<tr><td><code>get</code> / <code>[]</code></td><td>доступ</td><td>O(1)</td></tr>
+<tr><td><code>retain</code> / <code>dedup</code></td><td>фильтр / убрать соседние дубли</td><td>O(n)</td></tr>
+<tr><td><code>sort</code> / <code>sort_by_key</code></td><td>сортировка</td><td>O(n log n)</td></tr>
+<tr><td><code>extend</code> / <code>append</code></td><td>добавить из итератора / другого Vec</td><td>O(k)</td></tr>
+<tr><td><code>split_off</code></td><td>отделить хвост в новый Vec</td><td>O(n)</td></tr>
+</table>
+</div>
+
+<h3>Ёмкость и рост</h3>
+
+<p>У Vec есть <code>len()</code> (сколько элементов) и <code>capacity()</code> (сколько выделено). При нехватке ёмкость обычно удваивается, данные переносятся. Это амортизированно O(1) на push, но отдельный push может быть дорогим. Если знаете размер — <code>with_capacity</code>.</p>
+
+<pre><code>fn main() {
+    let mut v = Vec::new();
+    for i in 0..5 {
+        v.push(i);
+        println!("len={} cap={}", v.len(), v.capacity());
+    }
+}</code></pre>
+
+<h3>Срез и итераторы</h3>
+
+<p>Vec приводится к <code>&[T]</code> (глава 13), поэтому функции, принимающие срез, работают и с Vec. Перебор — тремя способами (глава 24):</p>
+
+<pre><code>fn sum(s: &[i32]) -> i32 { s.iter().sum() }
+
+fn main() {
+    let mut v = vec![1, 2, 3];
+    println!("{}", sum(&v));
+    for x in &v { print!("{x} "); }
+    for x in &mut v { *x += 1; }
+    println!("{v:?}");
+}</code></pre>
+
+<h3>VecDeque: двусторонняя очередь</h3>
+
+<p>Vec неэффективен для вставки/удаления в начало (O(n)). <code>VecDeque</code> — кольцевой буфер, O(1) с обоих концов:</p>
+
+<pre><code>use std::collections::VecDeque;
+
+fn main() {
+    let mut dq = VecDeque::new();
+    dq.push_back(1);
+    dq.push_back(2);
+    dq.push_front(0);
+    println!("{dq:?}");            // [0, 1, 2]
+    println!("{:?}", dq.pop_front()); // Some(0)
+    println!("{:?}", dq.pop_back());  // Some(2)
+}</code></pre>
+
+<p>Используйте VecDeque для очередей (FIFO), стеков с двух концов, скользящих окон. Для обычного «добавить в конец, перебрать» Vec проще и быстрее.</p>
+
+<h3>Vec, массив, срез</h3>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th><code>[T; N]</code></th><th><code>Vec&lt;T&gt;</code></th><th><code>&[T]</code></th></tr>
+<tr><td>Размер</td><td>фиксирован</td><td>растёт</td><td>вид</td></tr>
+<tr><td>Память</td><td>стек</td><td>куча</td><td>чужая</td></tr>
+<tr><td>Владение</td><td>да</td><td>да</td><td>нет</td></tr>
+<tr><td>Когда</td><td>размер известен</td><td>храните, меняете</td><td>передаёте почитать</td></tr>
+</table>
+</div>
+
+<div class="tip"><b>Не бойтесь Vec.</b> Это рабочая лошадка. Массивы фиксированной длины нужны реже (embedded, стековые буферы). В большинстве прикладного кода — Vec и срезы.</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Vec&lt;T&gt;</dt><dd>Растущий массив в куче.</dd>
+<dt>capacity</dt><dd>Выделенная ёмкость, ≥ len.</dd>
+<dt>VecDeque</dt><dd>Кольцевой буфер, O(1) с обоих концов.</dd>
+<dt>amortized O(1)</dt><dd>Средняя стоимость push с учётом редких перевыделений.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Создайте Vec, добавьте 10 чисел, удалите чётные через retain, отсортируйте.</li>
+<li>Сравните <code>v[99]</code> и <code>v.get(99)</code> на маленьком векторе.</li>
+<li>Выведите len и capacity при пошаговом push — найдите моменты удвоения.</li>
+<li>Реализуйте очередь на VecDeque: push_back / pop_front.</li>
+<li>Напишите функцию, принимающую <code>&[i32]</code>, и вызовите её с Vec и с массивом.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

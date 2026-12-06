@@ -1,0 +1,118 @@
+<article class="ch" id="ch31" data-part="Часть VII · Умные указатели" data-title="Rc<T> и Arc<T>: разделяемое владение">
+<div class="ch-meta"><span class="num">31</span><span>Часть VII · Умные указатели</span></div>
+<h2>Rc<T> и Arc<T>: разделяемое владение</h2>
+
+<p>Правило «один владелец» строго, но иногда данные действительно нужны нескольким частям программы — например, узел графа, на который ссылаются соседи. Для этого есть <b>подсчёт ссылок</b>: <code>Rc&lt;T&gt;</code> (один поток) и <code>Arc&lt;T&gt;</code> (много потоков). Данные освобождаются, когда исчезает последний владелец.</p>
+
+<h3>Rc: reference counting</h3>
+
+<pre><code>use std::rc::Rc;
+
+fn main() {
+    let a = Rc::new(String::from("общие данные"));
+    println!("счётчик: {}", Rc::strong_count(&a)); // 1
+    let b = Rc::clone(&a);
+    let c = Rc::clone(&a);
+    println!("счётчик: {}", Rc::strong_count(&a)); // 3
+    println!("{a} {b} {c}");
+    drop(b);
+    println!("счётчик: {}", Rc::strong_count(&a)); // 2
+}                               // a и c уходят — счётчик 0 — память освобождена</code></pre>
+
+<p><code>Rc::clone(&a)</code> не копирует данные — только увеличивает счётчик и возвращает новый указатель на ту же кучу. Это дёшево. Когда счётчик достигает нуля, данные освобождаются.</p>
+
+<div class="note"><b>Rc::clone против .clone().</b> <code>Rc::clone(&a)</code> — увеличить счётчик (дёшево). <code>a.clone()</code> тоже увеличит счётчик (Rc реализует Clone именно так). А вот <code>(*a).clone()</code> скопировал бы сами данные. Явный <code>Rc::clone</code> в коде сигнализирует: «это разделяемое владение, не глубокая копия».</div>
+
+<h3>Rc даёт только чтение</h3>
+
+<p>У <code>Rc&lt;T&gt;</code> нельзя получить <code>&mut T</code>: несколько владельцев не могут одновременно менять данные (правило заимствования). Для разделяемой изменяемости нужна комбинация <code>Rc&lt;RefCell&lt;T&gt;&gt;</code> — глава 32.</p>
+
+<h3>Arc: атомарный подсчёт для потоков</h3>
+
+<p><code>Rc</code> не <code>Send</code> и не <code>Sync</code> — его счётчик не атомарен, и в нескольких потоках он сломается. Для потоков есть <code>Arc</code> (atomically reference counted):</p>
+
+<pre><code>use std::sync::Arc;
+use std::thread;
+
+fn main() {
+    let data = Arc::new(vec![1, 2, 3]);
+    let mut handles = vec![];
+    for _ in 0..3 {
+        let d = Arc::clone(&data);
+        handles.push(thread::spawn(move || {
+            println!("сумма: {}", d.iter().sum::<i32>());
+        }));
+    }
+    for h in handles { h.join().unwrap(); }
+    println!("счётчик: {}", Arc::strong_count(&data)); // 1
+}</code></pre>
+
+<p>Атомарный счётчик чуть дороже обычного, но безопасен между потоками. <code>Arc</code> — стандартный способ разделить неизменяемые данные между потоками.</p>
+
+<div class="tbl-scroll">
+<table>
+<tr><th></th><th><code>Rc&lt;T&gt;</code></th><th><code>Arc&lt;T&gt;</code></th></tr>
+<tr><td>Счётчик</td><td>обычный</td><td>атомарный</td></tr>
+<tr><td>Потоки</td><td>один</td><td>много</td></tr>
+<tr><td>Send + Sync</td><td>нет</td><td>да (если T: Send+Sync)</td></tr>
+<tr><td>Скорость</td><td>быстрее</td><td>чуть медленнее</td></tr>
+<tr><td>Когда</td><td>внутри одного потока</td><td>между потоками</td></tr>
+</table>
+</div>
+
+<h3>Weak: слабые ссылки и циклы</h3>
+
+<p>Подсчёт ссылок имеет проблему: <b>циклы утекают</b>. Если A владеет B, а B владеет A, счётчики никогда не дойдут до нуля. Решение — слабые ссылки <code>Weak</code>, которые не увеличивают strong_count:</p>
+
+<pre><code>use std::rc::{Rc, Weak};
+use std::cell::RefCell;
+
+struct Node {
+    value: i32,
+    parent: RefCell&lt;Weak&lt;Node&gt;&gt;,   // слабая ссылка вверх
+    children: RefCell&lt;Vec&lt;Rc&lt;Node&gt;&gt;&gt;, // сильные вниз
+}
+
+fn main() {
+    let leaf = Rc::new(Node { value: 3, parent: RefCell::new(Weak::new()), children: RefCell::new(vec![]) });
+    let branch = Rc::new(Node { value: 5, parent: RefCell::new(Weak::new()), children: RefCell::new(vec![Rc::clone(&leaf)]) });
+    *leaf.parent.borrow_mut() = Rc::downgrade(&branch);
+
+    println!("leaf parent: {:?}", leaf.parent.borrow().upgrade().map(|n| n.value)); // Some(5)
+    println!("strong: {}, weak: {}", Rc::strong_count(&branch), Rc::weak_count(&branch));
+}</code></pre>
+
+<p><code>Rc::downgrade</code> создаёт Weak, <code>weak.upgrade()</code> возвращает <code>Option&lt;Rc&gt;</code> — Some, если данные ещё живы. Слабые ссылки не мешают освобождению. Идиома: сильные ссылки «вниз» (владелец → дети), слабые «вверх» (ребёнок → родитель).</p>
+
+<h3>Когда что использовать</h3>
+
+<ul>
+<li><b>Один владелец</b> — Box или просто значение.</li>
+<li><b>Несколько владельцев, один поток, чтение</b> — Rc.</li>
+<li><b>Несколько владельцев, потоки, чтение</b> — Arc.</li>
+<li><b>Разделяемое изменение</b> — Rc&lt;RefCell&gt; / Arc&lt;Mutex&gt; (главы 32, 35).</li>
+<li><b>Временный доступ</b> — &T, без всяких счётчиков.</li>
+</ul>
+
+<div class="warn"><b>Не заменяйте заимствование подсчётом ссылок.</b> Rc/Arc дороже ссылок и сложнее. Если данные можно передать по <code>&</code> — передавайте. Подсчёт нужен, когда время жизни реально не определено лексически (графы, кэши, разделяемые ресурсы).</div>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>Rc / Arc</dt><dd>Подсчёт ссылок: однопоточный / атомарный.</dd>
+<dt>strong_count</dt><dd>Число сильных владельцев; 0 → освобождение.</dd>
+<dt>Weak</dt><dd>Слабая ссылка, не препятствует освобождению.</dd>
+<dt>cycle</dt><dd>Цикл владения → утечка; разрывается Weak.</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Создайте Rc, склонируйте дважды, выведите strong_count после каждого drop.</li>
+<li>Разделите Arc между тремя потоками и посчитайте сумму в каждом.</li>
+<li>Попробуйте передать Rc в thread::spawn и прочитайте ошибку про Send.</li>
+<li>Постройте дерево Node с сильными детьми и слабым родителем.</li>
+<li>Объясните, почему цикл из двух Rc утекает.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>

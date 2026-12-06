@@ -1,0 +1,168 @@
+<article class="ch" id="ch17" data-part="Часть IV · Составные типы" data-title="Перечисления и Option">
+<div class="ch-meta"><span class="num">17</span><span>Часть IV · Составные типы</span></div>
+<h2>Перечисления и Option</h2>
+
+<p>Перечисление (<code>enum</code>) — тип, который может быть <b>одним из</b> нескольких вариантов. В C enum — это просто именованные целые. В Rust вариант может нести данные: структуру, кортеж, строку. Это делает enum полноценным «размеченным объединением» (tagged union) — и именно так устроен <code>Option</code>, заменяющий null.</p>
+
+<h3>Простой enum</h3>
+
+<pre><code>#[derive(Debug)]
+enum Direction { North, South, East, West }
+
+fn main() {
+    let d = Direction::North;
+    println!("{d:?}");
+    match d {
+        Direction::North => println!("на север"),
+        _ => println!("не на север"),
+    }
+}</code></pre>
+
+<h3>Варианты с данными</h3>
+
+<p>Каждый вариант может хранить свой набор данных:</p>
+
+<pre><code>#[derive(Debug)]
+enum Message {
+    Quit,                       // без данных
+    Move { x: i32, y: i32 },    // как структура
+    Write(String),              // кортеж с одним полем
+    Color(u8, u8, u8),          // кортеж с тремя
+}
+
+impl Message {
+    fn describe(&self) {
+        match self {
+            Message::Quit => println!("выход"),
+            Message::Move { x, y } => println!("шаг на ({x}, {y})"),
+            Message::Write(s) => println!("текст: {s}"),
+            Message::Color(r, g, b) => println!("цвет {r},{g},{b}"),
+        }
+    }
+}
+
+fn main() {
+    let m = Message::Move { x: 3, y: -2 };
+    m.describe();
+    let msgs = vec![Message::Quit, Message::Write(String::from("hi"))];
+    for m in msgs { m.describe(); }
+}</code></pre>
+
+<p>В рантайме значение хранит <b>дискриминант</b> (какой вариант) плюс данные выбранного варианта. Размер enum — по самому большому варианту плюс тег. <code>match</code> обязан разобрать все варианты — это исчерпывающесть из главы 8.</p>
+
+<div class="note"><b>enum + match = типобезопасная альтернатива union в C.</b> В C <code>union</code> не знает, какое поле активно, и вы легко прочитаете не то. В Rust enum всегда помнит вариант, а компилятор заставит обработать каждый. Никаких «прочитал double как int».</div>
+
+<h3>Option: вместо null</h3>
+
+<p>В стандартной библиотеке <code>Option&lt;T&gt;</code> определён так:</p>
+
+<pre><code>enum Option&lt;T&gt; {
+    Some(T),   // есть значение
+    None,      // ничего
+}</code></pre>
+
+<p>Это и есть «значение или его отсутствие». В Rust <b>нет null</b>: если что-то может отсутствовать, это выражено типом <code>Option&lt;T&gt;</code>, и компилятор заставит вас обработать оба случая. Знаменитая «ошибка на миллиард долларов» (null-разыменование) просто невозможна.</p>
+
+<pre><code>fn find(v: &[i32], target: i32) -> Option&lt;usize&gt; {
+    for (i, &x) in v.iter().enumerate() {
+        if x == target { return Some(i); }
+    }
+    None
+}
+
+fn main() {
+    let v = [10, 20, 30];
+    match find(&v, 20) {
+        Some(i) => println!("найден на {i}"),
+        None => println!("не найден"),
+    }
+}</code></pre>
+
+<h3>Работа с Option</h3>
+
+<pre><code>fn main() {
+    let some: Option&lt;i32&gt; = Some(5);
+    let none: Option&lt;i32&gt; = None;
+
+    println!("{}", some.is_some());        // true
+    println!("{}", none.is_none());        // true
+    println!("{}", some.unwrap());         // 5 (паника на None!)
+    println!("{}", none.unwrap_or(0));     // 0 — значение по умолчанию
+    println!("{}", none.unwrap_or_else(|| { println!("лениво вычисляю"); 99 }));
+    println!("{:?}", some.map(|x| x * 2)); // Some(10)
+    println!("{:?}", some.filter(|x| *x > 3)); // Some(5)
+}</code></pre>
+
+<div class="tbl-scroll">
+<table>
+<tr><th>Метод</th><th>Что делает</th></tr>
+<tr><td><code>is_some()</code> / <code>is_none()</code></td><td>проверка варианта</td></tr>
+<tr><td><code>unwrap()</code> / <code>expect(msg)</code></td><td>достать значение; паника на None</td></tr>
+<tr><td><code>unwrap_or(d)</code> / <code>unwrap_or_else(f)</code></td><td>достать или значение по умолчанию</td></tr>
+<tr><td><code>unwrap_or_default()</code></td><td>достать или Default</td></tr>
+<tr><td><code>map(f)</code></td><td>преобразовать содержимое Some</td></tr>
+<tr><td><code>and_then(f)</code></td><td>цепочка операций, возвращающих Option</td></tr>
+<tr><td><code>filter(p)</code></td><td>Some, если предикат истинен</td></tr>
+<tr><td><code>ok_or(e)</code></td><td>превратить в Result</td></tr>
+<tr><td><code>zip(other)</code></td><td>Option из пары, если оба Some</td></tr>
+</table>
+</div>
+
+<div class="warn"><b>unwrap() — это паника на None.</b> В учебном коде и прототипах допустимо. В продакшне почти всегда лучше <code>match</code>, <code>if let</code>, <code>unwrap_or</code> или оператор <code>?</code>. Каждый <code>unwrap()</code> — это место, где программа может упасть; clippy и ревьюеры на них смотрят пристально.</div>
+
+<h3>Комбинаторы вместо вложенных match</h3>
+
+<pre><code>fn parse_and_double(s: &str) -> Option&lt;i32&gt; {
+    s.parse::<i32>().ok().map(|n| n * 2)
+}
+
+fn main() {
+    println!("{:?}", parse_and_double("21")); // Some(42)
+    println!("{:?}", parse_and_double("abc")); // None
+}</code></pre>
+
+<p><code>.ok()</code> превращает <code>Result</code> в <code>Option</code>, <code>.map()</code> преобразует содержимое. Цепочки комбинаторов часто читаются лучше вложенных <code>match</code>. Но не увлекайтесь: длинная цепочка может стать менее понятной, чем явный <code>match</code>.</p>
+
+<h3>Оптимизация ниши</h3>
+
+<p><code>Option&lt;T&gt;</code> обычно занимает больше места, чем <code>T</code> (нужен тег). Но для типов с «запрещённым» значением компилятор использует нишу: например, <code>Option&lt;&amp;T&gt;</code> (где внутри ссылка или <code>NonNull</code>) имеет тот же размер, что и сама ссылка, потому что null-указатель используется как маркер None.</p>
+
+<pre><code>fn main() {
+    println!("{}", std::mem::size_of::<Option<&i32>>()); // 8, как &i32
+    println!("{}", std::mem::size_of::<Option<i32>>());  // 8 (i32 + тег + выравнивание)
+    println!("{}", std::mem::size_of::<Option<bool>>()); // 1
+}</code></pre>
+
+<h3>C-подобные enum и дискриминанты</h3>
+
+<pre><code>#[derive(Debug)]
+enum Status { Ok = 200, NotFound = 404, Error = 500 }
+
+fn main() {
+    let s = Status::NotFound;
+    println!("{}", s as i32);   // 404
+}</code></pre>
+
+<p>Если все варианты без данных, enum можно привести к целому через <code>as</code> — как в C. Это удобно для FFI и протоколов.</p>
+
+<div class="terms">
+<div class="h">Термины главы</div>
+<dl>
+<dt>enum / variant</dt><dd>Перечисление / один из его вариантов.</dd>
+<dt>tagged union</dt><dd>Размеченное объединение: тег + данные активного варианта.</dd>
+<dt>Option&lt;T&gt;</dt><dd>Some(T) или None — типобезопасная замена null.</dd>
+<dt>combinator</dt><dd>Метод вроде map/and_then, преобразующий Option/Result.</dd>
+<dt>niche optimization</dt><dd>Упаковка тега в запрещённое значение типа (без роста размера).</dd>
+</dl>
+</div>
+
+<div class="task"><div class="h">Задание к главе</div><ul>
+<li>Опишите enum <code>Shape</code> с вариантами Circle(f64), Rectangle{w,h}, Triangle{a,b,c} и методом <code>area</code>.</li>
+<li>Напишите функцию, возвращающую <code>Option&lt;&str&gt;</code> — первое слово строки или None для пустой.</li>
+<li>Обработайте Option четырьмя способами: match, if let, unwrap_or, map.</li>
+<li>Сравните размеры <code>Option&lt;&i32&gt;</code> и <code>Option&lt;&Box&lt;i32&gt;&gt;</code> через size_of.</li>
+<li>Сделайте C-подобный enum кодов ответа и приведите вариант к целому.</li>
+</ul></div>
+
+<div class="pager"></div>
+</article>
